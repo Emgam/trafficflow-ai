@@ -83,46 +83,46 @@
   },
   "via_regression": {
     "pred_A": {
-      "accuracy": 0.8583,
-      "f1": 0.8569,
-      "weightedRecall": 0.8583,
+      "accuracy": 0.8484,
+      "f1": 0.8464,
+      "weightedRecall": 0.8484,
       "recall_par_niveau": {
-        "Fluide": 0.966,
-        "Modéré": 0.8309,
-        "Dense": 0.6536,
-        "Congestionné": 0.7317
+        "Fluide": 0.9652,
+        "Modéré": 0.8291,
+        "Dense": 0.622,
+        "Congestionné": 0.6915
       },
       "precision_par_niveau": {
-        "Fluide": 0.95,
-        "Modéré": 0.7854,
-        "Dense": 0.6946,
-        "Congestionné": 0.8473
+        "Fluide": 0.9457,
+        "Modéré": 0.7684,
+        "Dense": 0.6704,
+        "Congestionné": 0.8517
       },
-      "erreurs_plus_d_un_niveau_pct": 0.44,
+      "erreurs_plus_d_un_niveau_pct": 0.38,
       "matrice_confusion": [
         [
-          4029,
-          130,
-          9,
+          4026,
+          132,
+          10,
           3
         ],
         [
-          208,
-          1852,
-          158,
-          11
+          228,
+          1848,
+          146,
+          7
         ],
         [
-          4,
-          365,
-          887,
-          101
+          3,
+          415,
+          844,
+          95
         ],
         [
           0,
-          11,
-          223,
-          638
+          10,
+          259,
+          603
         ]
       ]
     },

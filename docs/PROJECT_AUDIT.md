@@ -194,11 +194,31 @@ Severity: **H** = results or correctness are wrong; **M** = reliability or maint
 | `pyproject.toml` (pytest + ruff config), `requirements-dev.txt` | new | `ruff`, `pytest` run |
 | Spark unit tests pinning cleaning and feature behaviour (dedup severity, 0 K imputation, rain outlier, holiday propagation, gap-aware lags, calendar flags). They skip when no JVM is available | `tests/conftest.py`, `tests/test_preprocessing.py` | **Skipped here** (no Java / pyspark) |
 
-### Not changed on purpose
+### Re-run of steps 01–03 after the fixes (Docker, Java 17.0.21, PySpark 4.0.1)
 
-* **`outputs/metrics/*.json` and `models/` are stale with respect to the fixed code.** After re-running
-  `02_prediction.py`, scenario A should select RandomForest instead of GBT (based on the recorded validation
-  scores), with a test RMSE of about 404 instead of 399. I have not edited these numbers by hand.
+The run reproduced every recorded number exactly: baselines, all 6 test scores, validation scores,
+thresholds, KMeans, RF classifier and anomaly counts. So the original results are reproducible. The only
+differences are those the fix was expected to cause:
+
+| Item | Before (test-selected) | After (validation-selected) |
+|---|---|---|
+| Scenario A saved model | GBT, test RMSE 399.1 / MAE 246.0 | **RandomForest**, test RMSE 404.0 / MAE 244.9 |
+| Scenario A top importances | hour_cos 0.50, hour 0.18, is_rush 0.08 | hour_cos 0.46, hour 0.25, is_rush 0.11 |
+| Level via regression `pred_A` (accuracy / F1) | 0.858 / 0.857 | 0.848 / 0.846 |
+| Scenario B | RandomForest (unchanged) | RandomForest (unchanged) |
+
+The 5-point RMSE gap between GBT and RF on test is within what a single test year can resolve. Choosing on
+validation is the methodologically sound choice, not a loss of accuracy.
+
+**New finding from this re-run: R8 (M), driver time zone.** All timestamps in `eda_stats.json`
+moved by one hour (`2012-10-02 10:00` → `09:00`). The **new** values match the raw CSV. PySpark's
+`collect()`/`first()` turns `TimestampType` values into the Python process's *local* time zone,
+ignoring `spark.sql.session.timeZone=UTC`. The original run was on a UTC+1 host; the container runs in UTC.
+Metrics are unaffected, since splits, joins and windows run inside Spark. But every timestamp collected to the
+driver depends on the host time zone: reported periods, the streaming history cutoff (`05_streaming.py:145-146`),
+and figure axes built from `collect()`. Fix in Phase 2: force the driver process to UTC.
+
+### Not changed on purpose
 * The 15 ruff findings in the legacy scripts (long lines, 2 unused imports, 1 dead variable) are
   cosmetic. `ruff --fix` would reorder `matplotlib.use("Agg")` after the pyplot import in `viz.py`
   and break headless plotting, so the cleanup is left to the Phase 2 refactor.
