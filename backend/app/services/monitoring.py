@@ -64,7 +64,11 @@ def system(db: Session, server: ModelServer) -> SystemStatus:
             detail=(f"dernier événement {live.ts} via {live.source}" if live
                     else "aucun flux n'a écrit en base (Kafka / rejeu : phase 6)"),
             last_seen=stream_evt.event_ts if stream_evt else None))
-        errors = [e for e in rrepo.last_events(db, 50) if e.level == "ERROR"]
+        # an error is open while it is the latest event of its component (no later successful run)
+        latest_by_component: dict = {}
+        for e in rrepo.last_events(db, 50):          # newest first
+            latest_by_component.setdefault(e.component, e)
+        errors = [e for e in latest_by_component.values() if e.level == "ERROR"]
         events = [{"ts": e.event_ts, "component": e.component, "level": e.level, "event": e.event,
                    "details": e.details} for e in rrepo.last_events(db, 10)]
     else:
@@ -86,7 +90,8 @@ def system(db: Session, server: ModelServer) -> SystemStatus:
     comps.append(ComponentStatus(name="kafka", status="not_configured", detail="intégration en phase 6"))
     if errors:
         comps.append(ComponentStatus(name="processing_errors", status="degraded",
-                                     detail=f"{len(errors)} erreur(s) parmi les 50 derniers événements",
+                                     detail="dernier événement en erreur : " + ", ".join(
+                                         f"{e.component} ({e.event})" for e in errors),
                                      last_seen=errors[0].event_ts))
     worst = "down" if any(c.status == "down" for c in comps) else (
         "degraded" if any(c.status == "degraded" for c in comps) else "ok")

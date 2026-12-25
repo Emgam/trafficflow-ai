@@ -130,3 +130,31 @@ def test_live_websocket_reports_no_live_source(client):
     with client.websocket_connect("/api/v1/live") as ws:
         msg = ws.receive_json()
         assert msg["type"] == "status" and msg["live"] is False and "no_live_source" in msg["detail"]
+
+
+def test_processing_errors_only_flag_unresolved_failures(client, app_ctx):
+    """A failed load followed by a successful one is history, not a current problem."""
+    import time
+
+    from sqlalchemy import delete
+
+    from app.database.models import SystemEvent
+    from app.etl.load_outputs import record_event
+
+    engine = app_ctx[0]
+
+    def errors_component():
+        comps = client.get("/api/v1/monitoring/system").json()["data"]["components"]
+        return next((c for c in comps if c["name"] == "processing_errors"), None)
+
+    try:
+        record_event(engine, "load_failed", "ERROR", {"error": "boom"})
+        assert errors_component()["status"] == "degraded"
+        time.sleep(0.01)
+        record_event(engine, "load_completed", "INFO", {"observations": 1})
+        assert errors_component() is None
+        events = client.get("/api/v1/monitoring/system").json()["data"]["last_events"]
+        assert [e["event"] for e in events[:2]] == ["load_completed", "load_failed"]   # still listed
+    finally:
+        with engine.begin() as c:
+            c.execute(delete(SystemEvent))

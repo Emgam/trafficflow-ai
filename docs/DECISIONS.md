@@ -84,3 +84,24 @@ never the wall clock. Drift returns `status: not_computed` until Phase 7 produce
 the aggregates equal the SQLite ones.
 **Why both.** SQLite alone missed a PostgreSQL-only failure (an upsert touching the same key twice in one
 statement). The PostgreSQL tier caught it.
+
+## D10. Dashboard: thin client, honest states (Phase 5)
+
+**Decision.** The dashboard (`frontend/`, React 19, TypeScript, Vite, Tailwind 4, Recharts, React Query) only
+calls the API. It holds no data and computes no metric. The development server proxies `/api` (WebSocket
+included), so the browser sees one origin.
+**Honesty rules carried into the UI.**
+* Volume quantile levels are labelled *Low / Moderate / High / Very high intensity*, never "congestion", and
+  each page restates their definition.
+* "Current" is the latest stored hour (30 Sep 2018). Naive local timestamps are formatted as text and never
+  shifted to the browser's time zone.
+* Live monitoring shows only what a streaming job wrote. A replay carries a visible "replay of historical
+  data" warning. With no source, the page stays empty and says why.
+* Unavailable features (online forecasting without Spark, drift before Phase 7, the assistant before Phase 8)
+  show an explicit state instead of placeholder values.
+* Every chart has a table view, and status uses an icon plus a label, never colour alone. Chart colours come
+  from a validated colour-blind-safe palette. The intensity ramp is one blue hue, validated as ordinal against
+  the dark surface.
+
+**Not added.** No state-management library beyond React Query, no component kit, no ESLint. Strict
+TypeScript and the tests cover what these would check at this size.

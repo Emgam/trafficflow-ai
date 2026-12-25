@@ -356,3 +356,42 @@ Design decisions D7–D9 are in [DECISIONS.md](DECISIONS.md).
   predictions. Authentication and rate limiting are to be decided with deployment (Phase 9).
 * `traffic_aggregates` exists in the schema but is not filled yet. Analytics aggregate on the fly, which takes
   under 1 s on 40 k rows.
+
+## 9. Phase 5: React dashboard
+
+Design decision D10 is in [DECISIONS.md](DECISIONS.md).
+
+| Page | Content (all served by the API) |
+|---|---|
+| Overview | Latest stored hour, intensity level, usual volume and z-score, last 7 days of h+1 backtest forecasts with intervals, per-horizon test metrics, anomaly count, key component status |
+| Live monitoring | WebSocket `/api/v1/live` with reconnection. Rows are labelled with their source, replays carry a warning, and the page stays empty without a streaming job |
+| Prediction | Online forecast form (only horizons with a production model; explains 503 and Spark cold start) and a weekly backtest explorer per horizon |
+| Intensity & anomalies | Level definition and thresholds, level mix by hour, classifier metrics and confusion matrix, paginated anomaly list with its limitations |
+| Historical analytics | Period filter, hourly profiles by day type, weekday × hour heatmap, monthly trend, volume distribution, weather and temperature (correlation only) |
+| AI assistant | Reports "not available" until Phase 8, with a disabled input |
+| Model monitoring | RMSE by horizon (validation vs test), measured interval coverage, drift status, registry cards with provenance and promotion reasons |
+| System health | Component status (icon + label) refreshed every 15 s, recent system events |
+
+### Verification
+
+* `npm run build` (strict TypeScript + Vite) passes. Pages are lazy-loaded, so the entry chunk is 308 kB
+  (97 kB gzip).
+* `npm test`: 16 tests (vitest + Testing Library). They cover formatting without time-zone shifts, the level
+  rule (same boundaries as `trafficflow.levels`), API error handling, and the honest states: assistant unavailable,
+  503 on predict, unreachable API, empty live feed, and the replay warning.
+* Every page was rendered with headless Chrome against the real API (PostgreSQL, Spark model server) and checked by
+  eye. That check led to these fixes: invisible axis labels, adjacent intensity levels too close in colour, pred_A/pred_B
+  rows in the per-horizon table, and a long error event breaking the events table.
+* Backend changes in this phase: `processing_errors` now reports only failures not superseded by a later
+  successful run of the same component (test added), and loader error events keep only the first line of the
+  error, capped at 500 characters.
+
+### Known limitations
+
+* The dashboard has no authentication, like the API (Phase 9).
+* Interface text is English, while some API-provided details (system component details, notes on online
+  forecasts) are French. The API keeps them as-is, and the dashboard shows them as secondary text.
+* The WebSocket path was checked against the real API, but with no streaming job yet, only the empty state has
+  been seen with real data. The populated state is covered by a component test until Phase 6 provides a replay
+  source.
+* Browser support was checked in Chrome only.

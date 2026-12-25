@@ -187,7 +187,9 @@ def run(engine: Engine, root: str, models_dir: str, skip_observations: bool = Fa
         log.info("load completed %s", counts, extra={"event": "load_completed"})
         return counts
     except Exception as e:
-        record_event(engine, "load_failed", "ERROR", {"error": f"{type(e).__name__}: {e}", **counts})
+        # SQLAlchemy errors embed the full statement: keep the first line, capped
+        msg = str(e).splitlines()[0][:500] if str(e) else ""
+        record_event(engine, "load_failed", "ERROR", {"error": f"{type(e).__name__}: {msg}", **counts})
         raise
 
 

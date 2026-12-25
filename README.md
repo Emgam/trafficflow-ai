@@ -70,6 +70,23 @@ pytest                                     # + TEST_POSTGRES_URL=<base jetable> 
 (première requête ≈ 1 min, le temps de démarrer Spark ; ensuite quelques secondes). Sans Java, ce seul
 point d'accès répond 503 ; mettre `ENABLE_MODEL_SERVING=false` pour ne pas essayer.
 
+Phase 5 (tableau de bord) : application React/TypeScript dans `frontend/` (Vite, Tailwind, Recharts,
+React Query), thème sombre, 8 pages : vue d'ensemble, suivi en direct, prévision, intensité et anomalies,
+analyses historiques, assistant IA, suivi des modèles, santé du système. Le tableau de bord n'affiche que
+des données servies par l'API. Les niveaux de volume y sont présentés comme une intensité relative et
+non comme une congestion mesurée. Les fonctions non disponibles (prévision en ligne sans Spark, dérive,
+assistant) affichent un état explicite plutôt que des valeurs fictives.
+
+```bash
+cd frontend
+npm install
+npm run dev            # http://localhost:5173, l'API (port 8000) est relayée par Vite
+npm test               # vitest
+npm run build          # vérification des types + build de production dans dist/
+```
+
+`VITE_API_PROXY=http://127.0.0.1:8001 npm run dev` pointe le tableau de bord vers une autre instance de l'API.
+
 ## Contenu
 
 | Fichier | Rôle |
