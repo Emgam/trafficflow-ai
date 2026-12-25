@@ -1,8 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "trafficflow-ai"
-version = "0.1.0"
+version = "0.2.0"
 description = "Urban traffic volume prediction and congestion detection with PySpark"
 requires-python = ">=3.10,<3.13"
+# Runtime pins live in requirements.txt (single source for pip -r and Docker images)
+dynamic = ["dependencies"]
+
+[tool.setuptools.dynamic]
+dependencies = { file = ["requirements.txt"] }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["trafficflow*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -22,6 +35,5 @@ select = ["E", "F", "W", "I", "B", "UP"]
 # French docstrings; these rules are relaxed rather than reformatting them blindly.
 ignore = ["E702", "E731", "B905", "UP006", "UP035"]
 
-[tool.ruff.lint.per-file-ignores]
-# numbered scripts import local modules after sys.path-dependent setup
-"src/0*.py" = ["E402", "I001"]
+[tool.ruff.lint.isort]
+known-first-party = ["trafficflow"]

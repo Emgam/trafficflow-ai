@@ -5,11 +5,18 @@ Entrée  : data/Metro_Interstate_Traffic_Volume.csv
 Sorties : data/traffic_clean.parquet, data/traffic_features.parquet,
           outputs/figures/eda_*.png, outputs/metrics/eda_stats.json
 """
-from pyspark.sql import functions as F, Window
+import pandas as pd
+from matplotlib.colors import LinearSegmentedColormap
+from pyspark.sql import Window
+from pyspark.sql import functions as F
 
-from common import (get_spark, load_raw, clean, add_calendar_features, add_lag_features,
-                    CLEAN_PARQUET, FEATURES_PARQUET, save_json)
-from viz import plt, save, SERIES, SEQ, INK2
+from trafficflow.cleaning import clean
+from trafficflow.cli import run_cli
+from trafficflow.config import CLEAN_PARQUET, FEATURES_PARQUET
+from trafficflow.features import build_features
+from trafficflow.io import load_raw, save_json
+from trafficflow.spark import get_spark
+from trafficflow.viz import INK2, SEQ, SERIES, plt, save
 
 JOURS = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"]
 
@@ -68,7 +75,7 @@ def main():
         "n_jours_feries": df.filter("is_holiday = 1").select("date").distinct().count(),
     })
 
-    feat = add_lag_features(add_calendar_features(df))
+    feat = build_features(df)
     feat.write.mode("overwrite").parquet(FEATURES_PARQUET)
     feat = spark.read.parquet(FEATURES_PARQUET).cache()
     stats["n_lignes_avec_tous_retards"] = feat.dropna(subset=["lag_1h", "lag_24h", "lag_168h", "roll3_mean"]).count()
@@ -114,7 +121,6 @@ def main():
     mat = hm.pivot(index="dayofweek", columns="hour", values="m").sort_index()
     order = [2, 3, 4, 5, 6, 7, 1]
     mat = mat.loc[order]
-    from matplotlib.colors import LinearSegmentedColormap
     cmap = LinearSegmentedColormap.from_list("seq", SEQ)
     fig, ax = plt.subplots(figsize=(10, 3.4))
     im = ax.imshow(mat.values, aspect="auto", cmap=cmap)
@@ -126,7 +132,6 @@ def main():
     # 3d. Série temporelle journalière (met en évidence la lacune 2014-2015).
     # Volume horaire moyen par jour, uniquement pour les jours quasi complets
     # (>= 20 h) ; les jours absents restent vides (pas de ligne tracée à travers).
-    import pandas as pd
     daily = (feat.groupBy("date").agg(F.avg("traffic_volume").alias("v"), F.count("*").alias("n"))
              .filter("n >= 20").orderBy("date").toPandas())
     daily["date"] = pd.to_datetime(daily["date"])
@@ -184,4 +189,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    run_cli(main)

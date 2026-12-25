@@ -10,7 +10,7 @@ pytestmark = pytest.mark.spark
 def _raw(spark, rows):
     from pyspark.sql import functions as F
 
-    from common import RAW_SCHEMA
+    from trafficflow.io import RAW_SCHEMA
 
     df = spark.createDataFrame(rows, RAW_SCHEMA)
     return df.withColumn("ts", F.to_timestamp("date_time", "yyyy-MM-dd HH:mm:ss"))
@@ -22,7 +22,7 @@ def _row(dt, volume, weather="Clear", temp=280.0, rain=0.0, holiday="None"):
 
 
 def test_duplicate_hours_keep_most_severe_weather(spark):
-    from common import clean
+    from trafficflow.cleaning import clean
 
     out = clean(_raw(spark, [
         _row("2016-01-04 08:00:00", 5000, "Clouds"),
@@ -34,7 +34,7 @@ def test_duplicate_hours_keep_most_severe_weather(spark):
 
 
 def test_zero_kelvin_imputed_with_monthly_mean_and_rain_outlier_zeroed(spark):
-    from common import clean
+    from trafficflow.cleaning import clean
 
     out = {r["ts"].hour: r for r in clean(_raw(spark, [
         _row("2016-01-04 08:00:00", 5000, temp=270.0),
@@ -46,7 +46,7 @@ def test_zero_kelvin_imputed_with_monthly_mean_and_rain_outlier_zeroed(spark):
 
 
 def test_holiday_propagated_to_whole_day(spark):
-    from common import clean
+    from trafficflow.cleaning import clean
 
     out = clean(_raw(spark, [
         _row("2016-12-25 00:00:00", 800, holiday="Christmas Day"),
@@ -61,7 +61,8 @@ def test_holiday_propagated_to_whole_day(spark):
 
 def test_lag_features_respect_gaps(spark):
     """A lag is only filled if the exact past hour exists (no silent shift across gaps)."""
-    from common import add_calendar_features, add_lag_features, clean
+    from trafficflow.cleaning import clean
+    from trafficflow.features import add_calendar_features, add_lag_features
 
     rows = [_row(f"2016-03-07 {h:02d}:00:00", 1000 + h) for h in (5, 6, 7, 9)]  # 08:00 missing
     feat = add_lag_features(add_calendar_features(clean(_raw(spark, rows))))
@@ -73,7 +74,8 @@ def test_lag_features_respect_gaps(spark):
 
 
 def test_calendar_features(spark):
-    from common import add_calendar_features, clean
+    from trafficflow.cleaning import clean
+    from trafficflow.features import add_calendar_features
 
     feat = add_calendar_features(clean(_raw(spark, [
         _row("2016-03-07 07:00:00", 6000),   # Monday rush hour

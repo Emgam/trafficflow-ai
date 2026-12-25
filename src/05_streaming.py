@@ -25,7 +25,6 @@ Usage :
     python src/05_streaming.py --no-simulator               # écoute seulement stream/input
 """
 import argparse
-import json
 import os
 import shutil
 import threading
@@ -34,20 +33,26 @@ import time
 from pyspark.ml import PipelineModel
 from pyspark.sql import functions as F
 
-from common import (get_spark, RAW_SCHEMA, clean, add_calendar_features, add_lag_features,
-                    FEATURES_PARQUET, MODEL_DIR, DATA_DIR, MET_DIR, LAG_COLS, LEVEL_NAMES, save_json, require)
-import importlib
-sim = importlib.import_module("04_stream_simulator")
-from viz import plt, save, SERIES, LEVEL_COLORS, INK2
+from trafficflow import simulator as sim
+from trafficflow.cleaning import CLEAN_COLUMNS, clean
+from trafficflow.cli import run_cli
+from trafficflow.config import (
+    FEATURES_PARQUET,
+    LEVEL_NAMES,
+    MODEL_DIR,
+    PROFILE_PARQUET,
+    STREAM_CHECKPOINT_DIR,
+    STREAM_INPUT_DIR,
+    STREAM_OUTPUT_DIR,
+)
+from trafficflow.features import HISTORY_HOURS, build_features
+from trafficflow.io import RAW_SCHEMA, load_json, require, save_json, with_event_time
+from trafficflow.spark import get_spark
+from trafficflow.streaming import ALERT_DROP, ALERT_HIGH_LEVEL, score_observations, window_aggregates
+from trafficflow.viz import LEVEL_COLORS, SERIES, plt, save
 
-OUT = os.path.join(sim.STREAM_DIR, "output")
-CKPT = os.path.join(sim.STREAM_DIR, "checkpoints")
-HISTORY_HOURS = 170
-
-
-def level_expr(col, th):
-    return (F.when(F.col(col) < th[0], 0).when(F.col(col) < th[1], 1)
-            .when(F.col(col) < th[2], 2).otherwise(3)).cast("double")
+OUT = STREAM_OUTPUT_DIR
+CKPT = STREAM_CHECKPOINT_DIR
 
 
 def main():
@@ -62,32 +67,31 @@ def main():
 
     require(os.path.join(MODEL_DIR, "pred_B"), "02_prediction.py")
     require(os.path.join(MODEL_DIR, "congestion_clf"), "03_congestion.py")
+    # Demo mode: every run replays from scratch (no restart/recovery yet, audit item R1 -> Phase 6)
     for d in (OUT, CKPT):
         shutil.rmtree(d, ignore_errors=True)
-    os.makedirs(sim.INPUT_DIR, exist_ok=True)
+    os.makedirs(STREAM_INPUT_DIR, exist_ok=True)
 
     spark = get_spark("05-Streaming", shuffle_partitions=4)
     model_A = PipelineModel.load(os.path.join(MODEL_DIR, "pred_A"))
     model_B = PipelineModel.load(os.path.join(MODEL_DIR, "pred_B"))
     clf = PipelineModel.load(os.path.join(MODEL_DIR, "congestion_clf"))
-    with open(os.path.join(MET_DIR, "congestion_config.json"), encoding="utf-8") as f:
-        cfg = json.load(f)
+    cfg = load_json("congestion_config.json")
     th, zth = cfg["thresholds"], cfg["z_threshold"]
-    profile = spark.read.parquet(os.path.join(DATA_DIR, "profil_habituel.parquet")).cache()
+    profile = spark.read.parquet(PROFILE_PARQUET).cache()
 
     # État applicatif : historique des 7 derniers jours (initialisé avec les
     # données nettoyées précédant le début du flux)
-    hist_cols = ["ts", "date", "traffic_volume", "temp_c", "rain_1h", "snow_1h", "clouds_all",
-                 "weather_main", "weather_description", "is_holiday", "holiday_name"]
+    hist_cols = CLEAN_COLUMNS
+    window_h = F.expr(f"INTERVAL {HISTORY_HOURS} HOURS")
     state = {"history": (spark.read.parquet(FEATURES_PARQUET).select(*hist_cols)
                          .filter((F.col("ts") < a.start) &
-                                 (F.col("ts") >= F.lit(a.start).cast("timestamp") - F.expr(f"INTERVAL {HISTORY_HOURS} HOURS")))
+                                 (F.col("ts") >= F.lit(a.start).cast("timestamp") - window_h))
                          .localCheckpoint()),
              "batches": []}
 
-    stream = (spark.readStream.schema(RAW_SCHEMA).option("header", True)
-              .option("maxFilesPerTrigger", 1).csv(sim.INPUT_DIR)
-              .withColumn("ts", F.to_timestamp("date_time", "yyyy-MM-dd HH:mm:ss")))
+    stream = with_event_time(spark.readStream.schema(RAW_SCHEMA).option("header", True)
+                             .option("maxFilesPerTrigger", 1).csv(STREAM_INPUT_DIR))
 
     # ---------------- Q1 : surveillance par micro-lot ----------------
     def process(batch_df, batch_id):
@@ -97,35 +101,11 @@ def main():
         new = clean(batch_df).select(*hist_cols).localCheckpoint()
         hist = state["history"]
         combined = hist.unionByName(new)
-        feat = add_lag_features(add_calendar_features(combined))
+        feat = build_features(combined)
         cur = feat.join(new.select("ts"), "ts", "inner")
-
-        full = cur.dropna(subset=LAG_COLS)
-        any_null = " OR ".join(f"{c} IS NULL" for c in LAG_COLS)
-        partial = cur.filter(any_null)
-        parts = [model_B.transform(full).withColumn("modele", F.lit("B"))]
-        if not partial.isEmpty():
-            parts.append(model_A.transform(partial).withColumn("modele", F.lit("A")))
-        pred = parts[0]
-        for p in parts[1:]:
-            pred = pred.unionByName(p, allowMissingColumns=True)
-        pred = pred.withColumnRenamed("prediction", "pred_volume").drop("features", "weather_idx", "weather_ohe",
-                                                                        "features_raw")
-        # niveau prédit par le classifieur (si historique disponible)
-        lvl = clf.transform(full).select("ts", "pred_level")
-        res = (pred.join(lvl, "ts", "left")
-               .withColumn("level", level_expr("traffic_volume", th))
-               .withColumn("pred_level", F.coalesce("pred_level", level_expr("pred_volume", th)))
-               .join(profile, ["dayofweek", "hour", "is_holiday"], "left")
-               .withColumn("z", (F.col("traffic_volume") - F.col("mu")) / F.greatest(F.col("sigma"), F.lit(1.0)))
-               .withColumn("alerte", F.when(F.col("z") <= -zth, "CHUTE_ANORMALE")
-                           .when(F.col("level") == 3, "CONGESTION")
-                           .when(F.col("z") >= zth, "PIC_ANORMAL"))
-               .withColumn("abs_err", F.abs(F.col("pred_volume") - F.col("traffic_volume")))
-               .withColumn("batch_id", F.lit(batch_id))
-               .select("batch_id", "ts", "traffic_volume", F.round("pred_volume", 1).alias("pred_volume"),
-                       "modele", "abs_err", "level", "pred_level", F.round("z", 2).alias("z"),
-                       "alerte", "weather_main", "holiday_name"))
+        res = (score_observations(cur, model_A, model_B, clf, th, profile, zth)
+               .withColumn("batch_id", F.lit(batch_id)))
+        res = res.select("batch_id", *[c for c in res.columns if c != "batch_id"])
         res = res.localCheckpoint()
         res.write.mode("append").parquet(os.path.join(OUT, "surveillance"))
 
@@ -138,30 +118,19 @@ def main():
                                  "latence_s": round(time.time() - t0, 2)})
         print(f"[lot {batch_id:>3}] {s['debut']} : {s['n']} relevés | MAE {s['mae']:.0f} | "
               f"niveaux corrects {s['acc']:.0%} | alertes {s['alertes']} | {time.time() - t0:.1f}s")
-        for r in res.filter("alerte IS NOT NULL AND alerte != 'CONGESTION'").collect():
+        for r in res.filter(F.col("alerte").isNotNull() & (F.col("alerte") != ALERT_HIGH_LEVEL)).collect():
             print(f"    ⚠ {r['alerte']} {r['ts']} : {r['traffic_volume']} véh/h (z={r['z']})")
 
-        # mise à jour de l'état : on ne garde que les 170 dernières heures
+        # state update: keep only the last HISTORY_HOURS (170) hours
         h = hist.unionByName(new)
         mx = h.agg(F.max("ts")).first()[0]
-        state["history"] = h.filter(F.col("ts") > F.lit(mx) - F.expr(f"INTERVAL {HISTORY_HOURS} HOURS")).localCheckpoint()
+        state["history"] = h.filter(F.col("ts") > F.lit(mx) - window_h).localCheckpoint()
 
     q1 = (stream.writeStream.foreachBatch(process).trigger(processingTime=a.trigger)
           .option("checkpointLocation", os.path.join(CKPT, "surveillance")).queryName("surveillance").start())
 
     # ---------------- Q2 : fenêtres glissantes natives ----------------
-    # Le dataset contient plusieurs lignes par heure (une par condition météo) :
-    # sans déduplication, ces heures pèseraient plusieurs fois dans les moyennes.
-    # dropDuplicates sur la colonne d'événement + watermark => état borné.
-    windows = (stream.filter(F.col("ts").isNotNull() & F.col("traffic_volume").isNotNull())
-               .withWatermark("ts", "6 hours")
-               .dropDuplicates(["ts"])
-               .groupBy(F.window("ts", "3 hours", "1 hour"))
-               .agg(F.avg("traffic_volume").alias("volume_moyen_3h"),
-                    F.max("traffic_volume").alias("volume_max_3h"),
-                    F.count("*").alias("n_releves"))
-               .select(F.col("window.start").alias("debut"), F.col("window.end").alias("fin"),
-                       "volume_moyen_3h", "volume_max_3h", "n_releves"))
+    windows = window_aggregates(stream)
     q2 = (windows.writeStream.outputMode("append").format("parquet")
           .option("path", os.path.join(OUT, "fenetres"))
           .option("checkpointLocation", os.path.join(CKPT, "fenetres"))
@@ -174,7 +143,7 @@ def main():
         th_sim.start()
         th_sim.join()
         # attendre que tous les fichiers aient été traités
-        n_files = len([f for f in os.listdir(sim.INPUT_DIR) if f.endswith(".csv")])
+        n_files = len([f for f in os.listdir(STREAM_INPUT_DIR) if f.endswith(".csv")])
         while len(state["batches"]) < n_files:
             time.sleep(2)
         time.sleep(8)
@@ -186,10 +155,7 @@ def main():
     res = spark.read.parquet(os.path.join(OUT, "surveillance")).orderBy("ts").toPandas()
     win = spark.read.parquet(os.path.join(OUT, "fenetres")).orderBy("debut").toPandas()
     res["cum_mae"] = res["abs_err"].expanding().mean()
-    res["date"] = res["ts"].dt.date
-    daily = res.groupby("date").agg(mae=("abs_err", "mean"),
-                                    acc=("level", lambda s: (s == res.loc[s.index, "pred_level"]).mean()),
-                                    alertes=("alerte", lambda s: s.notna().sum())).reset_index()
+    n_batches = max(len(state["batches"]), 1)
     metrics = {
         "n_lots": len(state["batches"]), "n_releves": int(len(res)),
         "periode": [str(res.ts.min()), str(res.ts.max())],
@@ -198,7 +164,7 @@ def main():
         "exactitude_niveaux": round(float((res.level == res.pred_level).mean()), 4),
         "part_modele_B": round(float((res.modele == "B").mean()), 4),
         "alertes": {str(k): int(v) for k, v in res.alerte.value_counts().items()},
-        "latence_moyenne_lot_s": round(sum(b["latence_s"] for b in state["batches"]) / max(len(state["batches"]), 1), 2),
+        "latence_moyenne_lot_s": round(sum(b["latence_s"] for b in state["batches"]) / n_batches, 2),
         "n_fenetres_3h": int(len(win)),
         "lots": state["batches"],
     }
@@ -211,7 +177,7 @@ def main():
     ax.plot(res.ts, res.pred_volume, color=SERIES[1], linewidth=0.7, label="Prévu (h+1)")
     if len(win):
         ax.plot(win.fin, win.volume_moyen_3h, color=SERIES[0], linewidth=1.2, label="Moyenne glissante 3 h (Q2)")
-    al = res[res.alerte.isin(["CHUTE_ANORMALE", "PIC_ANORMAL"])]
+    al = res[res.alerte.isin([ALERT_DROP, "PIC_ANORMAL"])]
     ax.scatter(al.ts, al.traffic_volume, color=LEVEL_COLORS[3], s=16, zorder=3, label="Alerte anomalie")
     ax.set(ylabel="Véhicules / heure")
     ax.set_title("Flux simulé : volume réel, prévu et alertes", pad=28)
@@ -234,4 +200,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    run_cli(main)

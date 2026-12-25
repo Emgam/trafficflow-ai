@@ -4,6 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 [ -f data/Metro_Interstate_Traffic_Volume.csv ] || { echo "Placer Metro_Interstate_Traffic_Volume.csv dans data/"; exit 1; }
 PY=${PYTHON:-python3}
+export TZ=UTC   # timestamps collected from Spark use the process time zone (audit item R8)
 DAYS=${1:-30}
 $PY src/01_eda_preparation.py
 $PY src/02_prediction.py

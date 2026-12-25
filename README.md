@@ -13,7 +13,12 @@ Phase 1 (stabilisation) :
 - les fenêtres glissantes du streaming dédupliquent les heures répétées (une ligne par condition météo) ;
 - `.gitignore`, `pyproject.toml` (pytest + ruff), `requirements-dev.txt`, tests dans `tests/`.
 
-Les fichiers `outputs/metrics/*.json` et `models/` datent d'avant ces corrections : relancer `run_all` pour les régénérer.
+Les fichiers `outputs/metrics/*.json` et `models/` ont été régénérés avec ces corrections (Docker, Java 17, PySpark 4.0.1) ;
+toutes les métriques d'origine sont reproduites à l'identique, sauf le modèle du scénario A (Random Forest au lieu de GBT).
+
+Phase 2 (refactorisation) : la logique des scripts `src/0X_*.py` est passée dans le package
+`src/trafficflow/` ; les scripts sont devenus de simples points d'entrée (mêmes fichiers produits, mêmes
+clés JSON). Le package ne fait rien à l'import et lève des exceptions au lieu d'appeler `sys.exit`.
 
 ```bash
 pip install -r requirements-dev.txt
@@ -21,12 +26,22 @@ pytest            # les tests Spark sont ignorés si Java/pyspark sont absents
 ruff check src tests
 ```
 
+Sans Java local, tout passe par Docker :
+
+```bash
+docker build -f docker/spark-dev.Dockerfile -t trafficflow-spark-dev .
+docker run --rm -v "$PWD:/app" trafficflow-spark-dev pytest -q
+docker run --rm -v "$PWD:/app" trafficflow-spark-dev python src/01_eda_preparation.py
+```
+
 ## Contenu
 
 | Fichier | Rôle |
 |---|---|
-| `src/common.py` | SparkSession, schéma, nettoyage, construction des variables (calendrier, météo, retards) |
-| `src/viz.py` | Style des graphiques |
+| `src/trafficflow/` | Package réutilisable (importé par les scripts, les tests et la future API) : `config`, `io`, `spark`, `cleaning`, `features`, `modeling`, `model_selection`, `congestion`, `levels`, `streaming`, `simulator`, `viz`, `cli` |
+| `src/common.py` | Compatibilité : ré-exporte l'ancien module depuis `trafficflow` |
+| `tests/` | Tests unitaires (pytest) ; les tests Spark nécessitent Java 17/21 |
+| `docker/spark-dev.Dockerfile` | Image Python 3.12 + Java 17 + PySpark pour tests et exécution |
 | `src/01_eda_preparation.py` | Analyse exploratoire, qualité des données, nettoyage -> `data/*.parquet`, figures `eda_*` |
 | `src/02_prediction.py` | Régression Spark ML (linéaire, Random Forest, GBT), 2 scénarios, bases naïves -> `models/pred_A`, `models/pred_B` |
 | `src/03_congestion.py` | Niveaux de congestion (quantiles + KMeans), classifieur RF, détection d'anomalies (z-score) |

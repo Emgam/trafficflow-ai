@@ -5,6 +5,8 @@ param([int]$Days = 30)
 $ErrorActionPreference = "Stop"
 Set-Location -Path (Split-Path -Parent $MyInvocation.MyCommand.Path)
 $env:PYTHONUTF8 = "1"
+# Timestamps collected from Spark use the process time zone: pin it to UTC (audit item R8)
+$env:TZ = "UTC0"
 
 $steps = @(
     @("src/01_eda_preparation.py"),

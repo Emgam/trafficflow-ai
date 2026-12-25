@@ -15,109 +15,18 @@ Découpage strictement chronologique ; réglage des hyperparamètres sur les
 Sorties : models/pred_A, models/pred_B (PipelineModel), outputs/metrics/prediction_*.json,
           data/test_predictions.parquet, outputs/figures/pred_*.png
 """
-import itertools
 import os
-import time
 
-from pyspark.ml import Pipeline
-from pyspark.ml.evaluation import RegressionEvaluator
-from pyspark.ml.feature import StringIndexer, OneHotEncoder, VectorAssembler, StandardScaler
-from pyspark.ml.regression import LinearRegression, RandomForestRegressor, GBTRegressor
 from pyspark.sql import functions as F
 
-from common import (get_spark, FEATURES_PARQUET, TRAIN_END, VALID_START, NUM_BASE, LAG_COLS,
-                    MODEL_DIR, DATA_DIR, save_json, require)
-from model_selection import best_per_family, select_overall
-from viz import plt, save, SERIES, INK2
-
-LABEL = "traffic_volume"
-
-
-def metrics(pred_df, col="prediction"):
-    ev = RegressionEvaluator(labelCol=LABEL, predictionCol=col)
-    out = {m: round(ev.setMetricName(m).evaluate(pred_df), 4) for m in ("rmse", "mae", "r2")}
-    # MAPE calculée sur les heures à volume significatif (> 500 véh/h) pour éviter
-    # l'explosion due aux petits dénominateurs la nuit
-    out["mape_pct_vol>500"] = round(pred_df.filter(F.col(LABEL) > 500).agg(
-        F.avg(F.abs(F.col(col) - F.col(LABEL)) / F.col(LABEL))).first()[0] * 100, 2)
-    return out
-
-
-def build_pipeline(num_cols, estimator, scale=False):
-    stages = [StringIndexer(inputCol="weather_main", outputCol="weather_idx", handleInvalid="keep"),
-              OneHotEncoder(inputCols=["weather_idx"], outputCols=["weather_ohe"], handleInvalid="keep"),
-              VectorAssembler(inputCols=num_cols + ["weather_ohe"],
-                              outputCol="features_raw" if scale else "features", handleInvalid="keep")]
-    if scale:
-        stages.append(StandardScaler(inputCol="features_raw", outputCol="features", withMean=True))
-    stages.append(estimator)
-    return Pipeline(stages=stages)
-
-
-def candidates():
-    """Espace de recherche volontairement compact (temps de calcul local)."""
-    yield "LinearRegression", {"regParam": 0.1, "elasticNetParam": 0.0}, True
-    for d, n in itertools.product([8, 12], [60]):
-        yield "RandomForest", {"maxDepth": d, "numTrees": n, "subsamplingRate": 0.8}, False
-    for d, it in itertools.product([5, 8], [80]):
-        yield "GBT", {"maxDepth": d, "maxIter": it, "stepSize": 0.1}, False
-
-
-def make_estimator(name, params):
-    common = dict(featuresCol="features", labelCol=LABEL, seed=42) if name != "LinearRegression" \
-        else dict(featuresCol="features", labelCol=LABEL)
-    cls = {"LinearRegression": LinearRegression, "RandomForest": RandomForestRegressor,
-           "GBT": GBTRegressor}[name]
-    return cls(**common, **params)
-
-
-def run_scenario(tag, num_cols, train, test):
-    print(f"\n=== Scénario {tag} : {len(num_cols)} variables numériques ===")
-    fit_part = train.filter(F.col("ts") < VALID_START).cache()
-    val_part = train.filter(F.col("ts") >= VALID_START).cache()
-    results, val_runs = [], []
-    for name, params, scale in candidates():
-        t0 = time.time()
-        model = build_pipeline(num_cols, make_estimator(name, params), scale).fit(fit_part)
-        m = metrics(model.transform(val_part))
-        dt = round(time.time() - t0, 1)
-        print(f"  [validation] {name} {params} -> RMSE {m['rmse']}  ({dt}s)")
-        results.append({"modele": name, "params": params, "validation": m, "duree_s": dt})
-        val_runs.append((name, params, m, scale))
-    best_fam = best_per_family(val_runs, "rmse")
-
-    # Meilleur réglage de chaque famille (choisi en validation), réentraîné sur
-    # tout le train puis évalué UNE fois sur l'année de test (rapport uniquement).
-    final, fitted = {}, {}
-    for name, (params, val_m, scale) in best_fam.items():
-        t0 = time.time()
-        model = build_pipeline(num_cols, make_estimator(name, params), scale).fit(train)
-        pred = model.transform(test).cache()
-        final[name] = {"params": params, "validation": val_m, "test": metrics(pred),
-                       "duree_entrainement_s": round(time.time() - t0, 1)}
-        fitted[name] = (model, pred)
-        print(f"  [test] {name}: {final[name]['test']}")
-    # Le modèle retenu est choisi sur la VALIDATION : choisir sur le test
-    # biaiserait la performance rapportée (fuite de sélection).
-    best = select_overall(best_fam, "rmse")
-    print(f"  -> meilleur modèle scénario {tag} (critère : RMSE de validation) : {best}")
-    return results, final, best, fitted
-
-
-def feature_importance(model, num_cols):
-    est = model.stages[-1]
-    if not hasattr(est, "featureImportances"):
-        return {}
-    n_weather = len(model.stages[0].labels) + 1  # + catégorie « inconnue » (handleInvalid=keep)
-    names = num_cols + [f"weather={w}" for w in model.stages[0].labels] + ["weather=?"]
-    imp = est.featureImportances.toArray()
-    d = dict(zip(names[:len(imp)], imp))
-    # regroupe la météo en une seule ligne pour la lisibilité
-    w = sum(v for k, v in d.items() if k.startswith("weather="))
-    d = {k: v for k, v in d.items() if not k.startswith("weather=")}
-    d["weather_main (toutes catégories)"] = w
-    _ = n_weather
-    return dict(sorted(((k, round(float(v), 4)) for k, v in d.items()), key=lambda kv: -kv[1]))
+from trafficflow.cli import run_cli
+from trafficflow.config import FEATURES_PARQUET, LABEL, MODEL_DIR, TEST_PREDICTIONS_PARQUET, TRAIN_END
+from trafficflow.features import FEATURES_A, FEATURES_B, LAG_COLS
+from trafficflow.io import require, save_json
+from trafficflow.modeling import feature_importance, run_scenario
+from trafficflow.modeling import regression_metrics as metrics
+from trafficflow.spark import get_spark
+from trafficflow.viz import INK2, SERIES, plt, save
 
 
 def main():
@@ -150,24 +59,24 @@ def main():
     for k, v in baselines.items():
         print(f"  [base] {k}: {v}")
 
-    num_A = NUM_BASE
-    num_B = NUM_BASE + LAG_COLS
+    num_A = FEATURES_A
+    num_B = FEATURES_B
     resA, finA, bestA, fitA = run_scenario("A (calendrier + météo)", num_A, train, test)
     resB, finB, bestB, fitB = run_scenario("B (+ historique récent)", num_B, train, test)
 
-    #Save the best models (bch nstaamlouhom fl streaming wl congestion)
+    # Best model of each scenario (reused by streaming and congestion)
     fitA[bestA][0].write().overwrite().save(os.path.join(MODEL_DIR, "pred_A"))
     fitB[bestB][0].write().overwrite().save(os.path.join(MODEL_DIR, "pred_B"))
 
-    impA = feature_importance(fitA[bestA][0], num_A)
-    impB = feature_importance(fitB[bestB][0], num_B)
+    impA = feature_importance(*fitA[bestA])
+    impB = feature_importance(*fitB[bestB])
 
     predA = fitA[bestA][1].select("ts", F.col("prediction").alias("pred_A"))
     predB = fitB[bestB][1].select("ts", F.col("prediction").alias("pred_B"))
     test_pred = (base.select("ts", "date", "hour", "dayofweek", "is_weekend", "is_holiday", "weather_main",
                              LABEL, "pred_profil", "lag_1h", "lag_168h")
                  .join(predA, "ts").join(predB, "ts").orderBy("ts"))
-    test_pred.write.mode("overwrite").parquet(os.path.join(DATA_DIR, "test_predictions.parquet"))
+    test_pred.write.mode("overwrite").parquet(TEST_PREDICTIONS_PARQUET)
 
     # Erreur par heure de la journée (meilleur modèle de chaque scénario)
     by_hour = (test_pred.groupBy("hour").agg(
@@ -241,4 +150,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    run_cli(main)

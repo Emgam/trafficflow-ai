@@ -231,3 +231,37 @@ pytest: 4 passed, 5 skipped (Spark tests: pyspark/Java not available)
 ruff:   15 findings in legacy src/ (cosmetic, listed above); 0 in new code
 py_compile src/*.py: OK
 ```
+
+---
+
+## 6. Phase 2: refactoring into the `trafficflow` package
+
+**Goal:** make the pipeline importable and testable (needed by the API, streaming and MLOps phases)
+without changing any result.
+
+| Audit item | Change |
+|---|---|
+| A1 | Logic moved from the numbered scripts to `src/trafficflow/`: `config`, `errors`, `spark`, `io`, `cleaning`, `features`, `modeling`, `model_selection`, `congestion`, `levels`, `streaming`, `simulator`, `viz`, `cli`. `src/0X_*.py` are now entry points (argument parsing, plots, JSON) that produce the same files with the same JSON keys, so `run_all.*` and `rapport/build_report.js` are unaffected. `05_streaming.py` no longer needs `importlib` to load the simulator |
+| A2 | `level_expr`, the encoding stages and the profile/z-score logic exist once (`congestion.py`, `modeling.py`). `levels.level_of` is a pure-Python twin of `level_expr`, so the API does not need Spark |
+| A3 | Library code raises `TrafficFlowError` subclasses. Only `cli.run_cli` turns them into `[ERREUR] …` and exit code 1 |
+| A4 | Importing the package has no side effects. Folders are created and the console is configured by `run_cli` |
+| A6 | Feature-importance names come from the vector's ML attribute metadata, not from list positions |
+| R8 | `get_spark()` pins the driver process to UTC (`TZ` + `time.tzset()` on POSIX). `run_all.sh`/`run_all.ps1` export `TZ` before Python starts, because Windows has no `tzset`. **Windows behaviour not verified** (no local JVM) |
+| Streaming | Per-batch scoring (`streaming.score_observations`) and window aggregation (`streaming.window_aggregates`) are plain DataFrame functions, unit-tested on static DataFrames |
+| Lint | All 15 legacy ruff findings fixed (the dead `daily` DataFrame in `05_streaming.py` removed). `ruff check src tests` is clean |
+| Packaging | `pyproject.toml` makes `trafficflow` installable (`pip install -e .`), with dependencies read from `requirements.txt` |
+
+`src/common.py` remains as a re-export shim for external users of the old module.
+
+### Verification (Docker, Java 17, PySpark 4.0.1)
+
+* `pytest`: **26 passed** in the container. Locally without Java: 14 passed, 12 skipped.
+* Re-run of 01–03 with the refactored code: `eda_stats.json`, `congestion_metrics.json` and
+  `congestion_config.json` are **byte-identical** to the previous commit. In `prediction_metrics.json`, only training
+  durations differ. Figures are byte-identical.
+* 7-day streaming replay: batch MAE equals the committed 60-day run wherever every row used model B.
+  Small differences appear on the 0.6 % of rows that fall back to model A (now RandomForest, see §5). Batch
+  start times now read `00:00` instead of `01:00`, which confirms the R8 fix. Q2 produced 161 windows with
+  the dedup in place.
+* The committed `streaming_metrics.json` (60 days, pre-fix) was kept as the reference rather than replaced by
+  the 7-day smoke test. It will be regenerated in Phase 6.

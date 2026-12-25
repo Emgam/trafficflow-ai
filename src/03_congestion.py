@@ -21,47 +21,39 @@ Sorties : models/congestion_clf, outputs/metrics/congestion_*.json,
 import os
 
 import numpy as np
-from pyspark.ml import Pipeline
-from pyspark.ml.classification import RandomForestClassifier
-from pyspark.ml.clustering import KMeans
-from pyspark.ml.evaluation import MulticlassClassificationEvaluator, ClusteringEvaluator
-from pyspark.ml.feature import StringIndexer, OneHotEncoder, VectorAssembler, StandardScaler
+from matplotlib.colors import LinearSegmentedColormap
 from pyspark.sql import functions as F
 
-from common import (get_spark, FEATURES_PARQUET, TRAIN_END, NUM_BASE, LAG_COLS, LEVEL_NAMES,
-                    MODEL_DIR, DATA_DIR, save_json, require)
-from viz import plt, save, SERIES, LEVEL_COLORS, INK2, SEQ
-
-LABEL = "traffic_volume"
-Z_THRESHOLD = 2.5
-
-
-def level_expr(col, th):
-    return (F.when(F.col(col) < th[0], 0).when(F.col(col) < th[1], 1)
-            .when(F.col(col) < th[2], 2).otherwise(3)).cast("double")
-
-
-def class_metrics(df, label="level", pred="pred_level"):
-    ev = MulticlassClassificationEvaluator(labelCol=label, predictionCol=pred)
-    out = {m: round(ev.setMetricName(m).evaluate(df), 4) for m in ("accuracy", "f1", "weightedRecall")}
-    cm = (df.groupBy(label, pred).count().toPandas()
-          .pivot(index=label, columns=pred, values="count").reindex(index=range(4), columns=range(4)).fillna(0))
-    cm.index = [int(i) for i in cm.index]
-    cm.columns = [int(c) for c in cm.columns]
-    out["recall_par_niveau"] = {LEVEL_NAMES[i]: round(float(cm.loc[i, i] / max(cm.loc[i].sum(), 1)), 4) for i in range(4)}
-    out["precision_par_niveau"] = {LEVEL_NAMES[i]: round(float(cm.loc[i, i] / max(cm[i].sum(), 1)), 4) for i in range(4)}
-    # erreur « grave » : confusion de plus d'un niveau (ex. Fluide prédit pour Congestionné)
-    tot = cm.values.sum()
-    out["erreurs_plus_d_un_niveau_pct"] = round(float(sum(cm.loc[i, j] for i in range(4) for j in range(4)
-                                                    if abs(i - j) > 1) / tot * 100), 2)
-    out["matrice_confusion"] = cm.astype(int).values.tolist()
-    return out
+from trafficflow.cli import run_cli
+from trafficflow.config import (
+    FEATURES_PARQUET,
+    LABEL,
+    LEVEL_NAMES,
+    MODEL_DIR,
+    PROFILE_PARQUET,
+    TEST_PREDICTIONS_PARQUET,
+    TRAIN_END,
+    Z_THRESHOLD,
+)
+from trafficflow.congestion import (
+    build_level_classifier,
+    build_profile,
+    class_metrics,
+    kmeans_check,
+    level_expr,
+    quantile_thresholds,
+    with_class_weights,
+    with_zscore,
+)
+from trafficflow.features import FEATURES_B, LAG_COLS
+from trafficflow.io import require, save_json
+from trafficflow.spark import get_spark
+from trafficflow.viz import INK2, LEVEL_COLORS, SEQ, SERIES, plt, save
 
 
 def plot_confusion(cm, title, name):
     cm = np.array(cm, dtype=float)
     norm = cm / cm.sum(axis=1, keepdims=True).clip(min=1)
-    from matplotlib.colors import LinearSegmentedColormap
     fig, ax = plt.subplots(figsize=(5.2, 4.4))
     ax.imshow(norm, cmap=LinearSegmentedColormap.from_list("s", ["#ffffff"] + SEQ), vmin=0, vmax=1)
     for i in range(4):
@@ -83,20 +75,13 @@ def main():
     # ------------------------------------------------------------------ #
     # 1a. a. Quantile thresholds:
     # ------------------------------------------------------------------ #
-    th = train_all.approxQuantile(LABEL, [0.5, 0.75, 0.9], 0.001)
+    th = quantile_thresholds(train_all)
     print("Seuils (P50, P75, P90) :", th)
 
     # ------------------------------------------------------------------ #
     # 1b. KMeans sur le volume (contrôle non supervisé)
     # ------------------------------------------------------------------ #
-    vec = VectorAssembler(inputCols=[LABEL], outputCol="v").transform(train_all)
-    sil = {}
-    for k in range(2, 7):
-        km = KMeans(featuresCol="v", k=k, seed=42).fit(vec)
-        sil[k] = round(ClusteringEvaluator(featuresCol="v").evaluate(km.transform(vec)), 4)
-    km4 = KMeans(featuresCol="v", k=4, seed=42).fit(vec)
-    centers = sorted(float(c[0]) for c in km4.clusterCenters())
-    km_bounds = [(centers[i] + centers[i + 1]) / 2 for i in range(3)]
+    sil, centers, km_bounds = kmeans_check(train_all)
     print("Silhouette par k :", sil, "| centres k=4 :", [round(c) for c in centers])
 
     # Agreement: quantiles vs KMeans
@@ -130,7 +115,7 @@ def main():
     for i, t in enumerate(th):
         ax.axvline(t, color=LEVEL_COLORS[i + 1], linewidth=2)
         ax.text(t, ax.get_ylim()[1] * 0.95, f" P{[50, 75, 90][i]} = {t:.0f}", color=INK2, fontsize=8, va="top")
-    for i, b in enumerate(km_bounds):
+    for b in km_bounds:
         ax.axvline(b, color=INK2, linewidth=1, linestyle="--")
     ax.set(title="Seuils de congestion : quantiles (traits pleins) vs KMeans k=4 (tirets)",
            xlabel="Véhicules / heure", ylabel="Nombre d'heures")
@@ -139,33 +124,22 @@ def main():
     # ------------------------------------------------------------------ #
     # 2. Predicting the level at h+1 (on test period)
     # ------------------------------------------------------------------ #
-    num = NUM_BASE + LAG_COLS
+    num = FEATURES_B
     train = train_all.dropna(subset=LAG_COLS).withColumn("level", level_expr(LABEL, th))
     test = test_all.dropna(subset=LAG_COLS).withColumn("level", level_expr(LABEL, th))
 
-    # Class weights (les niveaux élevés sont minoritaires par construction)
-    counts = {int(r[0]): r[1] for r in train.groupBy("level").count().collect()}
-    n, k = sum(counts.values()), len(counts)
-    wexpr = F.create_map(*[x for c, cnt in counts.items() for x in (F.lit(float(c)), F.lit(n / (k * cnt)))])
-    train = train.withColumn("w", wexpr[F.col("level")])
-
-    clf = Pipeline(stages=[
-        StringIndexer(inputCol="weather_main", outputCol="weather_idx", handleInvalid="keep"),
-        OneHotEncoder(inputCols=["weather_idx"], outputCols=["weather_ohe"], handleInvalid="keep"),
-        VectorAssembler(inputCols=num + ["weather_ohe"], outputCol="features", handleInvalid="keep"),
-        RandomForestClassifier(featuresCol="features", labelCol="level", weightCol="w",
-                               predictionCol="pred_level", numTrees=100, maxDepth=12, seed=42)])
-    clf_model = clf.fit(train)
+    # Class weights (high levels are minority classes by construction)
+    train = with_class_weights(train)
+    clf_model = build_level_classifier(num).fit(train)
     clf_model.write().overwrite().save(os.path.join(MODEL_DIR, "congestion_clf"))
     pred_clf = clf_model.transform(test).cache()
     m_clf = class_metrics(pred_clf)
     print("Classifieur RF :", {k: v for k, v in m_clf.items() if k != "matrice_confusion"})
 
-    # COMPARAISON: take the volume predicted by the regression models and convert it to a level with the same thresholds, to see which approach works betteR
-    tp_path = os.path.join(DATA_DIR, "test_predictions.parquet")
+    # Comparison: volume predicted by the regressions, mapped to levels with the same thresholds
     m_reg = {}
-    if os.path.exists(tp_path):
-        tp = spark.read.parquet(tp_path).withColumn("level", level_expr(LABEL, th))
+    if os.path.exists(TEST_PREDICTIONS_PARQUET):
+        tp = spark.read.parquet(TEST_PREDICTIONS_PARQUET).withColumn("level", level_expr(LABEL, th))
         for col in ("pred_A", "pred_B", "pred_profil"):
             m_reg[col] = class_metrics(tp.withColumn("pred_level", level_expr(col, th)))
             print(f"Niveau via régression {col} :", m_reg[col]["accuracy"], m_reg[col]["f1"])
@@ -176,16 +150,14 @@ def main():
                        "cong_confusion_regression.png")
 
     # ------------------------------------------------------------------ #
-    # 3. Anomaly detection (z-score) 
+    # 3. Anomaly detection (z-score)
     # ------------------------------------------------------------------ #
-    prof = (train_all.groupBy("dayofweek", "hour", "is_holiday")
-            .agg(F.avg(LABEL).alias("mu"), F.stddev(LABEL).alias("sigma")))
-    an = (test_all.join(prof, ["dayofweek", "hour", "is_holiday"], "left")
-          .withColumn("z", (F.col(LABEL) - F.col("mu")) / F.greatest(F.col("sigma"), F.lit(1.0)))
+    prof = build_profile(train_all)
+    an = (with_zscore(test_all, prof)
           .withColumn("anomalie", F.when(F.col("z") <= -Z_THRESHOLD, "Chute anormale (incident / congestion sévère)")
                       .when(F.col("z") >= Z_THRESHOLD, "Pic anormal").otherwise(None)))
     an_counts = {r[0]: r[1] for r in an.filter("anomalie IS NOT NULL").groupBy("anomalie").count().collect()}
-    an_meteo = (an.filter("z <= -%s" % Z_THRESHOLD).groupBy("weather_main").count()
+    an_meteo = (an.filter(F.col("z") <= -Z_THRESHOLD).groupBy("weather_main").count()
                 .orderBy(F.desc("count")).limit(6).toPandas())
     top = (an.filter("anomalie IS NOT NULL").orderBy(F.asc("z")).limit(15)
            .select("ts", LABEL, F.round("mu").alias("habituel"), F.round("z", 2).alias("z"),
@@ -215,9 +187,9 @@ def main():
               "congestion_metrics.json")
     save_json({"thresholds": th, "level_names": LEVEL_NAMES, "z_threshold": Z_THRESHOLD},
               "congestion_config.json")
-    prof.write.mode("overwrite").parquet(os.path.join(DATA_DIR, "profil_habituel.parquet"))
+    prof.write.mode("overwrite").parquet(PROFILE_PARQUET)
     spark.stop()
 
 
 if __name__ == "__main__":
-    main()
+    run_cli(main)

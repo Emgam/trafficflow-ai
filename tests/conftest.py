@@ -33,3 +33,32 @@ def spark():
     session.sparkContext.setLogLevel("ERROR")
     yield session
     session.stop()
+
+
+def synthetic_raw_rows(days: int = 21, start: str = "2016-02-01"):
+    """Hourly raw rows (RAW_SCHEMA order) with a weekday double-peak pattern,
+    deterministic, plus one duplicated hour (two weather rows, same volume)
+    as in the real dataset."""
+    from datetime import datetime, timedelta
+
+    t0 = datetime.fromisoformat(start)
+    rows = []
+    for i in range(days * 24):
+        t = t0 + timedelta(hours=i)
+        peak = 1 if t.hour in (7, 8, 16, 17) else 0
+        weekend = t.weekday() >= 5
+        vol = 800 + 40 * t.hour + (0 if weekend else 4500 * peak) + (i % 5) * 20
+        rows.append(("None", 275.0, 0.0, 0.0, 40, "Clouds", "clouds", t.strftime("%Y-%m-%d %H:%M:%S"), int(vol)))
+    dup = rows[30]
+    rows.append(dup[:5] + ("Rain", "rain") + dup[7:])
+    return rows
+
+
+@pytest.fixture(scope="session")
+def synthetic_features(spark):
+    from trafficflow.cleaning import clean
+    from trafficflow.features import build_features
+    from trafficflow.io import RAW_SCHEMA, with_event_time
+
+    raw = with_event_time(spark.createDataFrame(synthetic_raw_rows(), RAW_SCHEMA))
+    return build_features(clean(raw)).cache()

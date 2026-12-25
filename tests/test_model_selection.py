@@ -2,7 +2,7 @@
 test-set selection leak found in the audit, docs/PROJECT_AUDIT.md §3.1)."""
 import pytest
 
-from model_selection import best_per_family, select_overall
+from trafficflow.model_selection import best_per_family, select_overall
 
 
 def test_best_setting_per_family_uses_validation_rmse():
