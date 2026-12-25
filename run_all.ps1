@@ -12,6 +12,7 @@ $steps = @(
     @("src/01_eda_preparation.py"),
     @("src/02_prediction.py"),
     @("src/03_congestion.py"),
+    @("src/06_forecast_horizons.py"),
     @("src/05_streaming.py", "--days", "$Days", "--interval", "1")
 )
 foreach ($s in $steps) {

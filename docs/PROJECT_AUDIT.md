@@ -265,3 +265,48 @@ without changing any result.
   the dedup in place.
 * The committed `streaming_metrics.json` (60 days, pre-fix) was kept as the reference rather than replaced by
   the 7-day smoke test. It will be regenerated in Phase 6.
+
+## 7. Phase 3: evaluation and model management
+
+| Audit item | Change |
+|---|---|
+| E1 | Added a 24-hour seasonal baseline. Every baseline is also computed on validation, because the promotion gate must not look at the test year |
+| E2 | Hyper-parameters, family and promotion are all decided on validation (Apr–Sep 2017). The test year is reported once (`evaluation.py`) |
+| E3 | Residual analysis on test by hour, day type, month and period (`residus_test`), plus F1 per level and macro F1 for the classifier |
+| E4 | Split-conformal 90 % prediction intervals, with half-widths per hour taken from validation residuals. Coverage is **measured** on test (`intervalles_90`) |
+| E5 | Direct models for h = 1, 3, 6, 24 (`horizons.py`, `06_forecast_horizons.py`). Each uses only information known at t − h, including the weather observed at the origin (decision D5) |
+| D-model | `model_card.json` next to each model holds the dataset SHA-256, git revision, versions, parameters and metrics. `model_store.py` handles candidates, the promotion gate (`promotion.py`), the archive and rollback (decision D4) |
+
+### Results (Docker, Java 17, PySpark 4.0.1; test year Oct 2017 – Sep 2018)
+
+| Model | Test RMSE | MAE | R² | Best baseline RMSE | Gain | 90 % interval coverage (test) | Mean width |
+|---|---|---|---|---|---|---|---|
+| forecast_h1 | 235.9 | 152.5 | 0.986 | 435.0 | 45.8 % | 0.899 | 637 |
+| forecast_h3 | 317.9 | 196.6 | 0.974 | 432.2 | 26.5 % | 0.879 | 759 |
+| forecast_h6 | 358.2 | 214.5 | 0.967 | 430.7 | 16.8 % | 0.874 | 812 |
+| forecast_h24 | 385.7 | 226.2 | 0.962 | 433.1 | 10.9 % | 0.865 | 821 |
+| pred_B (h+1, target-hour weather) | 235.0 | 151.9 | 0.986 | 435.0 | 46.0 % | 0.896 | 637 |
+
+* RandomForest won on validation at every horizon. The best baseline is always the mean (weekday, hour,
+  holiday) profile.
+* **Target-hour weather is worth almost nothing at h+1.** `forecast_h1` (origin weather only) is within 1 RMSE of
+  scenario B, which uses the observed weather of the target hour, information a real forecast would not have.
+* Interval coverage falls below the 90 % target as the horizon grows (86.5 % at h+24). Validation residuals
+  slightly under-estimate test errors. These intervals are calibrated but not guaranteed.
+* All six regressors passed the gate and were promoted. pred_A and pred_B replaced pre-Phase-3 models that had no
+  card, so they were compared with baselines only. The previous files are in `models/archive/` (git-ignored).
+  The retrained pred_A/pred_B reproduce the earlier test metrics exactly.
+* The congestion classifier has a card but is **not gated**. Gating it needs a validation split and a
+  higher-is-better (F1) policy, which is planned with MLflow in Phase 7.
+
+### Fix made after the run
+
+The decision record for pred_A/pred_B listed both "no production model: first promotion" and "production model
+has no model card". `promote_if_better` now keeps only the second, and the existing JSON was corrected the same
+way. A test covers the case.
+
+### Tests
+
+* Host (no Java): 23 passed, 19 skipped. `horizons.py` now imports pyspark lazily, so its column definitions
+  load without Spark (the API needs them).
+* `ruff check src tests backend`: clean.

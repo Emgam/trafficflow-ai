@@ -1,0 +1,169 @@
+{
+  "name": "forecast_h6",
+  "task": "regression directe (volume à t, émise à t-6 h)",
+  "created_at": "2026-12-25T13:20:55+00:00",
+  "code": {
+    "trafficflow": "0.2.0",
+    "git": "34510e72be2b01d2b429c37f9c5fdd1ba781b8e4-dirty"
+  },
+  "runtime": {
+    "python": "3.12.16",
+    "spark": "4.0.1"
+  },
+  "dataset": {
+    "path": "data/Metro_Interstate_Traffic_Volume.csv",
+    "sha256": "0411ba6c43127a29cefa4d8f39708b9d77979d9dcf895f2d212506fe947b673c"
+  },
+  "split": {
+    "train_end": "2017-10-01 00:00:00",
+    "valid_start": "2017-04-01 00:00:00",
+    "train": 24546,
+    "test": 8620
+  },
+  "features": [
+    "hour",
+    "dayofweek",
+    "month",
+    "is_weekend",
+    "is_holiday",
+    "is_rush",
+    "hour_sin",
+    "hour_cos",
+    "month_sin",
+    "month_cos",
+    "o_temp_c",
+    "o_rain_1h",
+    "o_snow_1h",
+    "o_clouds_all",
+    "y_origin",
+    "y_origin_1",
+    "y_origin_2",
+    "roll3_origin",
+    "delta_origin",
+    "lag_24h",
+    "lag_168h",
+    "o_weather_main"
+  ],
+  "params": {
+    "maxDepth": 12,
+    "numTrees": 60,
+    "subsamplingRate": 0.8
+  },
+  "metrics": {
+    "famille": "RandomForest",
+    "horizon_h": 6,
+    "validation": {
+      "rmse": 285.2057,
+      "mae": 187.1883,
+      "r2": 0.9791,
+      "mape_pct_vol>500": 7.15
+    },
+    "test": {
+      "rmse": 358.2068,
+      "mae": 214.4876,
+      "r2": 0.9671,
+      "mape_pct_vol>500": 8.7
+    },
+    "bases_test": {
+      "Profil moyen (jour, heure, férié)": {
+        "rmse": 430.7023,
+        "mae": 257.386,
+        "r2": 0.9524,
+        "mape_pct_vol>500": 10.13
+      },
+      "Persistance (valeur à t-h)": {
+        "rmse": 2841.7685,
+        "mae": 2394.0239,
+        "r2": -1.0727,
+        "mape_pct_vol>500": 103.5
+      },
+      "Saisonnière jour (t-24)": {
+        "rmse": 1026.3532,
+        "mae": 567.4527,
+        "r2": 0.7296,
+        "mape_pct_vol>500": 24.2
+      },
+      "Saisonnière semaine (t-168)": {
+        "rmse": 659.5641,
+        "mae": 343.2447,
+        "r2": 0.8883,
+        "mape_pct_vol>500": 13.5
+      }
+    },
+    "intervalles": {
+      "couverture_cible": 0.9,
+      "global": 425.32053025015693,
+      "par_hour": {
+        "12": 436.5875679253786,
+        "13": 351.0316975634714,
+        "14": 364.7323200284627,
+        "18": 425.5455419988007,
+        "6": 366.3805945657168,
+        "9": 569.7975467711676,
+        "16": 426.6460587680822,
+        "17": 487.00332111989064,
+        "23": 794.3956393947542,
+        "5": 285.22971414222513,
+        "10": 330.9238757973044,
+        "1": 199.40197187601905,
+        "3": 82.43736730544771,
+        "7": 601.4586576285019,
+        "11": 396.6198745775346,
+        "15": 353.9823614391262,
+        "19": 425.32053025015693,
+        "20": 476.25805313333376,
+        "2": 129.67624333037242,
+        "4": 154.80513949036697,
+        "22": 586.5119486379976,
+        "0": 428.64031347402465,
+        "8": 553.6801041752769,
+        "21": 498.99328698739055
+      },
+      "groupe": "hour",
+      "couverture_observee": 0.874,
+      "largeur_moyenne": 812.3
+    },
+    "importance": {
+      "lag_168h": 0.3573,
+      "hour_cos": 0.2381,
+      "lag_24h": 0.137,
+      "hour": 0.0956,
+      "is_rush": 0.0606,
+      "hour_sin": 0.0192,
+      "y_origin_1": 0.0145,
+      "is_weekend": 0.0127,
+      "y_origin": 0.0126,
+      "y_origin_2": 0.0125,
+      "delta_origin": 0.0092,
+      "dayofweek": 0.009,
+      "roll3_origin": 0.0072,
+      "is_holiday": 0.0044,
+      "month": 0.0023,
+      "o_temp_c": 0.0021,
+      "month_cos": 0.0018,
+      "month_sin": 0.0014,
+      "weather_main (toutes catégories)": 0.0013,
+      "o_clouds_all": 0.001,
+      "o_rain_1h": 0.0002,
+      "o_snow_1h": 0.0
+    }
+  },
+  "notes": [
+    "aucune information postérieure à t-h ; météo observée à l'origine t-h"
+  ],
+  "promotion": {
+    "promote": true,
+    "reasons": [
+      "OK: rmse 285.21 vs best baseline 'Profil moyen (jour, heure, férié)' 356.48 (gain +20.0%, required 5%)",
+      "OK: r2 0.979 (floor 0.0)",
+      "no production model: first promotion"
+    ]
+  },
+  "policy": {
+    "metric": "rmse",
+    "min_gain_vs_baseline": 0.05,
+    "max_regression_vs_prod": 0.0,
+    "min_r2": 0.0
+  },
+  "status": "production"
+}

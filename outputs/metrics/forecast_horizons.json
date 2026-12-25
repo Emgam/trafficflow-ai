@@ -1,0 +1,2371 @@
+{
+  "horizons": {
+    "1": {
+      "variables": [
+        "hour",
+        "dayofweek",
+        "month",
+        "is_weekend",
+        "is_holiday",
+        "is_rush",
+        "hour_sin",
+        "hour_cos",
+        "month_sin",
+        "month_cos",
+        "o_temp_c",
+        "o_rain_1h",
+        "o_snow_1h",
+        "o_clouds_all",
+        "y_origin",
+        "y_origin_1",
+        "y_origin_2",
+        "roll3_origin",
+        "delta_origin",
+        "lag_24h",
+        "lag_168h",
+        "o_weather_main"
+      ],
+      "n_train": 24738,
+      "n_test": 8629,
+      "bases_naives": {
+        "Profil moyen (jour, heure, férié)": {
+          "rmse": 434.9637,
+          "mae": 259.3454,
+          "r2": 0.9513,
+          "mape_pct_vol>500": 10.15
+        },
+        "Persistance (valeur à t-h)": {
+          "rmse": 816.7256,
+          "mae": 589.6469,
+          "r2": 0.8282,
+          "mape_pct_vol>500": 25.22
+        },
+        "Saisonnière jour (t-24)": {
+          "rmse": 1027.8961,
+          "mae": 569.6151,
+          "r2": 0.7278,
+          "mape_pct_vol>500": 24.08
+        },
+        "Saisonnière semaine (t-168)": {
+          "rmse": 660.1509,
+          "mae": 344.7235,
+          "r2": 0.8877,
+          "mape_pct_vol>500": 13.49
+        }
+      },
+      "bases_naives_validation": {
+        "Profil moyen (jour, heure, férié)": {
+          "rmse": 354.6549,
+          "mae": 236.9202,
+          "r2": 0.9677,
+          "mape_pct_vol>500": 8.38
+        },
+        "Persistance (valeur à t-h)": {
+          "rmse": 833.0801,
+          "mae": 594.6109,
+          "r2": 0.8219,
+          "mape_pct_vol>500": 24.74
+        },
+        "Saisonnière jour (t-24)": {
+          "rmse": 1007.1939,
+          "mae": 538.0276,
+          "r2": 0.7397,
+          "mape_pct_vol>500": 22.3
+        },
+        "Saisonnière semaine (t-168)": {
+          "rmse": 517.1266,
+          "mae": 269.8958,
+          "r2": 0.9314,
+          "mape_pct_vol>500": 10.62
+        }
+      },
+      "recherche": [
+        {
+          "modele": "LinearRegression",
+          "params": {
+            "regParam": 0.1,
+            "elasticNetParam": 0.0
+          },
+          "validation": {
+            "rmse": 373.8053,
+            "mae": 265.9582,
+            "r2": 0.9641,
+            "mape_pct_vol>500": 10.19
+          },
+          "duree_s": 9.8
+        },
+        {
+          "modele": "RandomForest",
+          "params": {
+            "maxDepth": 8,
+            "numTrees": 60,
+            "subsamplingRate": 0.8
+          },
+          "validation": {
+            "rmse": 252.3849,
+            "mae": 169.7665,
+            "r2": 0.9837,
+            "mape_pct_vol>500": 6.34
+          },
+          "duree_s": 19.3
+        },
+        {
+          "modele": "RandomForest",
+          "params": {
+            "maxDepth": 12,
+            "numTrees": 60,
+            "subsamplingRate": 0.8
+          },
+          "validation": {
+            "rmse": 230.1227,
+            "mae": 149.5216,
+            "r2": 0.9864,
+            "mape_pct_vol>500": 5.65
+          },
+          "duree_s": 44.5
+        },
+        {
+          "modele": "GBT",
+          "params": {
+            "maxDepth": 5,
+            "maxIter": 80,
+            "stepSize": 0.1
+          },
+          "validation": {
+            "rmse": 257.511,
+            "mae": 164.7058,
+            "r2": 0.983,
+            "mape_pct_vol>500": 6.31
+          },
+          "duree_s": 43.1
+        }
+      ],
+      "final": {
+        "LinearRegression": {
+          "params": {
+            "regParam": 0.1,
+            "elasticNetParam": 0.0
+          },
+          "validation": {
+            "rmse": 373.8053,
+            "mae": 265.9582,
+            "r2": 0.9641,
+            "mape_pct_vol>500": 10.19
+          },
+          "test": {
+            "rmse": 401.039,
+            "mae": 281.2623,
+            "r2": 0.9586,
+            "mape_pct_vol>500": 11.17
+          },
+          "duree_entrainement_s": 2.8
+        },
+        "RandomForest": {
+          "params": {
+            "maxDepth": 12,
+            "numTrees": 60,
+            "subsamplingRate": 0.8
+          },
+          "validation": {
+            "rmse": 230.1227,
+            "mae": 149.5216,
+            "r2": 0.9864,
+            "mape_pct_vol>500": 5.65
+          },
+          "test": {
+            "rmse": 235.9422,
+            "mae": 152.4848,
+            "r2": 0.9857,
+            "mape_pct_vol>500": 5.93
+          },
+          "duree_entrainement_s": 40.6
+        },
+        "GBT": {
+          "params": {
+            "maxDepth": 5,
+            "maxIter": 80,
+            "stepSize": 0.1
+          },
+          "validation": {
+            "rmse": 257.511,
+            "mae": 164.7058,
+            "r2": 0.983,
+            "mape_pct_vol>500": 6.31
+          },
+          "test": {
+            "rmse": 256.3656,
+            "mae": 164.2978,
+            "r2": 0.9831,
+            "mape_pct_vol>500": 6.45
+          },
+          "duree_entrainement_s": 37.9
+        }
+      },
+      "meilleur": "RandomForest",
+      "gain_vs_meilleure_base_test": 0.4576,
+      "meilleure_base_test": "Profil moyen (jour, heure, férié)",
+      "intervalles_90": {
+        "couverture_cible": 0.9,
+        "global": 329.73483474243767,
+        "par_hour": {
+          "12": 276.0243351963436,
+          "13": 285.702051106613,
+          "14": 278.60348396564586,
+          "18": 336.98216977598076,
+          "6": 298.58471914162055,
+          "9": 408.12694836334776,
+          "16": 390.88037350513605,
+          "17": 387.03983146325936,
+          "23": 632.730828531789,
+          "5": 230.27471053805948,
+          "10": 298.05412694232564,
+          "1": 156.38237548274128,
+          "3": 76.4114840854433,
+          "7": 471.6812469565948,
+          "11": 252.8631495257314,
+          "15": 299.4251173739649,
+          "19": 323.2562528831122,
+          "20": 319.2801754282109,
+          "2": 106.58181931965919,
+          "4": 109.21056176498251,
+          "22": 551.8727946999675,
+          "0": 252.89741329726996,
+          "8": 380.81735216524976,
+          "21": 478.7694109499439
+        },
+        "groupe": "hour",
+        "couverture_observee": 0.8994,
+        "largeur_moyenne": 637.3
+      },
+      "importance": {
+        "lag_168h": 0.2874,
+        "y_origin": 0.27,
+        "hour_cos": 0.1613,
+        "hour": 0.0798,
+        "lag_24h": 0.0596,
+        "roll3_origin": 0.0411,
+        "is_rush": 0.0382,
+        "y_origin_1": 0.0246,
+        "delta_origin": 0.0183,
+        "hour_sin": 0.005,
+        "y_origin_2": 0.0045,
+        "is_weekend": 0.004,
+        "dayofweek": 0.0018,
+        "o_temp_c": 0.001,
+        "month": 0.0007,
+        "month_cos": 0.0007,
+        "weather_main (toutes catégories)": 0.0006,
+        "month_sin": 0.0005,
+        "is_holiday": 0.0004,
+        "o_clouds_all": 0.0004,
+        "o_rain_1h": 0.0001,
+        "o_snow_1h": 0.0
+      },
+      "residus_test": {
+        "distribution": {
+          "moyenne": -3.1,
+          "ecart_type": 235.9,
+          "p5": -344.7,
+          "p25": -103.9,
+          "p50": -5.3,
+          "p75": 95.6,
+          "p95": 334.0
+        },
+        "par_heure": [
+          {
+            "hour": 0,
+            "n": 365,
+            "mae": 88.4,
+            "rmse": 126.6,
+            "biais": 42.0
+          },
+          {
+            "hour": 1,
+            "n": 365,
+            "mae": 49.0,
+            "rmse": 76.1,
+            "biais": 23.8
+          },
+          {
+            "hour": 2,
+            "n": 327,
+            "mae": 32.6,
+            "rmse": 48.2,
+            "biais": 8.1
+          },
+          {
+            "hour": 3,
+            "n": 344,
+            "mae": 27.0,
+            "rmse": 38.9,
+            "biais": -2.0
+          },
+          {
+            "hour": 4,
+            "n": 347,
+            "mae": 50.0,
+            "rmse": 64.6,
+            "biais": -22.2
+          },
+          {
+            "hour": 5,
+            "n": 347,
+            "mae": 109.6,
+            "rmse": 141.6,
+            "biais": -52.3
+          },
+          {
+            "hour": 6,
+            "n": 360,
+            "mae": 163.5,
+            "rmse": 257.0,
+            "biais": 42.3
+          },
+          {
+            "hour": 7,
+            "n": 359,
+            "mae": 226.1,
+            "rmse": 308.9,
+            "biais": 26.7
+          },
+          {
+            "hour": 8,
+            "n": 361,
+            "mae": 204.5,
+            "rmse": 283.1,
+            "biais": 55.7
+          },
+          {
+            "hour": 9,
+            "n": 361,
+            "mae": 180.8,
+            "rmse": 241.6,
+            "biais": -35.7
+          },
+          {
+            "hour": 10,
+            "n": 363,
+            "mae": 148.0,
+            "rmse": 206.8,
+            "biais": 0.9
+          },
+          {
+            "hour": 11,
+            "n": 364,
+            "mae": 126.1,
+            "rmse": 179.5,
+            "biais": -10.5
+          },
+          {
+            "hour": 12,
+            "n": 364,
+            "mae": 132.5,
+            "rmse": 176.6,
+            "biais": -17.3
+          },
+          {
+            "hour": 13,
+            "n": 365,
+            "mae": 138.2,
+            "rmse": 219.7,
+            "biais": 56.0
+          },
+          {
+            "hour": 14,
+            "n": 365,
+            "mae": 137.4,
+            "rmse": 191.2,
+            "biais": 1.6
+          },
+          {
+            "hour": 15,
+            "n": 362,
+            "mae": 177.9,
+            "rmse": 268.6,
+            "biais": -43.1
+          },
+          {
+            "hour": 16,
+            "n": 362,
+            "mae": 241.5,
+            "rmse": 316.8,
+            "biais": -103.3
+          },
+          {
+            "hour": 17,
+            "n": 362,
+            "mae": 203.8,
+            "rmse": 279.3,
+            "biais": 58.0
+          },
+          {
+            "hour": 18,
+            "n": 364,
+            "mae": 188.2,
+            "rmse": 259.0,
+            "biais": 35.7
+          },
+          {
+            "hour": 19,
+            "n": 364,
+            "mae": 153.1,
+            "rmse": 205.9,
+            "biais": 5.7
+          },
+          {
+            "hour": 20,
+            "n": 364,
+            "mae": 136.4,
+            "rmse": 188.7,
+            "biais": -3.2
+          },
+          {
+            "hour": 21,
+            "n": 365,
+            "mae": 224.8,
+            "rmse": 327.4,
+            "biais": -4.5
+          },
+          {
+            "hour": 22,
+            "n": 365,
+            "mae": 255.2,
+            "rmse": 363.4,
+            "biais": 2.1
+          },
+          {
+            "hour": 23,
+            "n": 364,
+            "mae": 241.6,
+            "rmse": 386.3,
+            "biais": 7.0
+          }
+        ],
+        "par_type_jour": [
+          {
+            "type_jour": "férié",
+            "n": 259,
+            "mae": 175.4,
+            "rmse": 236.0,
+            "biais": 28.7
+          },
+          {
+            "type_jour": "ouvré",
+            "n": 5906,
+            "mae": 146.6,
+            "rmse": 231.6,
+            "biais": 4.1
+          },
+          {
+            "type_jour": "week-end",
+            "n": 2464,
+            "mae": 164.3,
+            "rmse": 246.0,
+            "biais": -2.0
+          }
+        ],
+        "par_mois": [
+          {
+            "month": 1,
+            "n": 734,
+            "mae": 182.1,
+            "rmse": 289.2,
+            "biais": 20.9
+          },
+          {
+            "month": 2,
+            "n": 670,
+            "mae": 156.7,
+            "rmse": 233.7,
+            "biais": 16.2
+          },
+          {
+            "month": 3,
+            "n": 696,
+            "mae": 166.2,
+            "rmse": 260.8,
+            "biais": -8.0
+          },
+          {
+            "month": 4,
+            "n": 719,
+            "mae": 181.6,
+            "rmse": 267.5,
+            "biais": 1.0
+          },
+          {
+            "month": 5,
+            "n": 738,
+            "mae": 140.8,
+            "rmse": 227.7,
+            "biais": 10.8
+          },
+          {
+            "month": 6,
+            "n": 714,
+            "mae": 129.3,
+            "rmse": 179.9,
+            "biais": 0.0
+          },
+          {
+            "month": 7,
+            "n": 744,
+            "mae": 127.6,
+            "rmse": 191.6,
+            "biais": 19.0
+          },
+          {
+            "month": 8,
+            "n": 726,
+            "mae": 122.7,
+            "rmse": 179.2,
+            "biais": -1.2
+          },
+          {
+            "month": 9,
+            "n": 720,
+            "mae": 138.4,
+            "rmse": 221.6,
+            "biais": 8.0
+          },
+          {
+            "month": 10,
+            "n": 743,
+            "mae": 156.0,
+            "rmse": 245.4,
+            "biais": -22.6
+          },
+          {
+            "month": 11,
+            "n": 699,
+            "mae": 157.1,
+            "rmse": 236.3,
+            "biais": -14.8
+          },
+          {
+            "month": 12,
+            "n": 726,
+            "mae": 172.7,
+            "rmse": 268.8,
+            "biais": 7.7
+          }
+        ],
+        "par_periode": [
+          {
+            "periode": "2017-T4",
+            "n": 2168,
+            "mae": 161.9,
+            "rmse": 250.7,
+            "biais": -9.9
+          },
+          {
+            "periode": "2018-T1",
+            "n": 2100,
+            "mae": 168.7,
+            "rmse": 263.1,
+            "biais": 9.8
+          },
+          {
+            "periode": "2018-T2",
+            "n": 2171,
+            "mae": 150.5,
+            "rmse": 228.0,
+            "biais": 4.0
+          },
+          {
+            "periode": "2018-T3",
+            "n": 2190,
+            "mae": 129.5,
+            "rmse": 198.1,
+            "biais": 8.7
+          }
+        ]
+      },
+      "promotion": {
+        "promote": true,
+        "reasons": [
+          "OK: rmse 230.12 vs best baseline 'Profil moyen (jour, heure, férié)' 354.65 (gain +35.1%, required 5%)",
+          "OK: r2 0.986 (floor 0.0)",
+          "no production model: first promotion"
+        ]
+      }
+    },
+    "3": {
+      "variables": [
+        "hour",
+        "dayofweek",
+        "month",
+        "is_weekend",
+        "is_holiday",
+        "is_rush",
+        "hour_sin",
+        "hour_cos",
+        "month_sin",
+        "month_cos",
+        "o_temp_c",
+        "o_rain_1h",
+        "o_snow_1h",
+        "o_clouds_all",
+        "y_origin",
+        "y_origin_1",
+        "y_origin_2",
+        "roll3_origin",
+        "delta_origin",
+        "lag_24h",
+        "lag_168h",
+        "o_weather_main"
+      ],
+      "n_train": 24684,
+      "n_test": 8623,
+      "bases_naives": {
+        "Profil moyen (jour, heure, férié)": {
+          "rmse": 432.1765,
+          "mae": 257.8258,
+          "r2": 0.9519,
+          "mape_pct_vol>500": 10.13
+        },
+        "Persistance (valeur à t-h)": {
+          "rmse": 1939.0775,
+          "mae": 1485.1239,
+          "r2": 0.0325,
+          "mape_pct_vol>500": 62.06
+        },
+        "Saisonnière jour (t-24)": {
+          "rmse": 1018.4794,
+          "mae": 564.7314,
+          "r2": 0.7331,
+          "mape_pct_vol>500": 23.79
+        },
+        "Saisonnière semaine (t-168)": {
+          "rmse": 659.9531,
+          "mae": 343.9326,
+          "r2": 0.8879,
+          "mape_pct_vol>500": 13.5
+        }
+      },
+      "bases_naives_validation": {
+        "Profil moyen (jour, heure, férié)": {
+          "rmse": 356.9484,
+          "mae": 236.93,
+          "r2": 0.9673,
+          "mape_pct_vol>500": 8.39
+        },
+        "Persistance (valeur à t-h)": {
+          "rmse": 1987.2805,
+          "mae": 1518.4159,
+          "r2": -0.0137,
+          "mape_pct_vol>500": 61.79
+        },
+        "Saisonnière jour (t-24)": {
+          "rmse": 1008.2383,
+          "mae": 538.9967,
+          "r2": 0.7391,
+          "mape_pct_vol>500": 22.33
+        },
+        "Saisonnière semaine (t-168)": {
+          "rmse": 518.2093,
+          "mae": 270.4837,
+          "r2": 0.9311,
+          "mape_pct_vol>500": 10.63
+        }
+      },
+      "recherche": [
+        {
+          "modele": "LinearRegression",
+          "params": {
+            "regParam": 0.1,
+            "elasticNetParam": 0.0
+          },
+          "validation": {
+            "rmse": 445.4275,
+            "mae": 308.0536,
+            "r2": 0.9491,
+            "mape_pct_vol>500": 12.05
+          },
+          "duree_s": 3.6
+        },
+        {
+          "modele": "RandomForest",
+          "params": {
+            "maxDepth": 8,
+            "numTrees": 60,
+            "subsamplingRate": 0.8
+          },
+          "validation": {
+            "rmse": 300.5202,
+            "mae": 200.2846,
+            "r2": 0.9768,
+            "mape_pct_vol>500": 7.75
+          },
+          "duree_s": 11.9
+        },
+        {
+          "modele": "RandomForest",
+          "params": {
+            "maxDepth": 12,
+            "numTrees": 60,
+            "subsamplingRate": 0.8
+          },
+          "validation": {
+            "rmse": 273.7467,
+            "mae": 179.7734,
+            "r2": 0.9808,
+            "mape_pct_vol>500": 6.96
+          },
+          "duree_s": 37.0
+        },
+        {
+          "modele": "GBT",
+          "params": {
+            "maxDepth": 5,
+            "maxIter": 80,
+            "stepSize": 0.1
+          },
+          "validation": {
+            "rmse": 295.7903,
+            "mae": 195.8312,
+            "r2": 0.9775,
+            "mape_pct_vol>500": 7.65
+          },
+          "duree_s": 46.1
+        }
+      ],
+      "final": {
+        "LinearRegression": {
+          "params": {
+            "regParam": 0.1,
+            "elasticNetParam": 0.0
+          },
+          "validation": {
+            "rmse": 445.4275,
+            "mae": 308.0536,
+            "r2": 0.9491,
+            "mape_pct_vol>500": 12.05
+          },
+          "test": {
+            "rmse": 509.1985,
+            "mae": 336.7229,
+            "r2": 0.9333,
+            "mape_pct_vol>500": 13.52
+          },
+          "duree_entrainement_s": 2.8
+        },
+        "RandomForest": {
+          "params": {
+            "maxDepth": 12,
+            "numTrees": 60,
+            "subsamplingRate": 0.8
+          },
+          "validation": {
+            "rmse": 273.7467,
+            "mae": 179.7734,
+            "r2": 0.9808,
+            "mape_pct_vol>500": 6.96
+          },
+          "test": {
+            "rmse": 317.8657,
+            "mae": 196.6183,
+            "r2": 0.974,
+            "mape_pct_vol>500": 7.95
+          },
+          "duree_entrainement_s": 59.1
+        },
+        "GBT": {
+          "params": {
+            "maxDepth": 5,
+            "maxIter": 80,
+            "stepSize": 0.1
+          },
+          "validation": {
+            "rmse": 295.7903,
+            "mae": 195.8312,
+            "r2": 0.9775,
+            "mape_pct_vol>500": 7.65
+          },
+          "test": {
+            "rmse": 340.4173,
+            "mae": 212.1085,
+            "r2": 0.9702,
+            "mape_pct_vol>500": 8.5
+          },
+          "duree_entrainement_s": 42.1
+        }
+      },
+      "meilleur": "RandomForest",
+      "gain_vs_meilleure_base_test": 0.2645,
+      "meilleure_base_test": "Profil moyen (jour, heure, férié)",
+      "intervalles_90": {
+        "couverture_cible": 0.9,
+        "global": 390.545736167408,
+        "par_hour": {
+          "12": 383.8983014493133,
+          "13": 290.29554003158955,
+          "14": 296.335203391438,
+          "18": 388.61210088021744,
+          "6": 388.39953980033874,
+          "9": 505.3313379630563,
+          "16": 406.73433406880577,
+          "17": 410.52951481378204,
+          "23": 735.3969203727947,
+          "5": 291.11518998501333,
+          "10": 370.1794001501703,
+          "1": 199.025938332362,
+          "3": 80.3834847057899,
+          "7": 559.256271970049,
+          "11": 361.83340229380156,
+          "15": 320.9812545395562,
+          "19": 428.61926843300307,
+          "20": 430.0175356131822,
+          "2": 124.42930115372536,
+          "4": 151.0128028783122,
+          "22": 561.4305565778513,
+          "0": 386.17989506277627,
+          "8": 531.4035782465535,
+          "21": 486.8124950929655
+        },
+        "groupe": "hour",
+        "couverture_observee": 0.8786,
+        "largeur_moyenne": 759.2
+      },
+      "importance": {
+        "lag_168h": 0.3295,
+        "hour_cos": 0.2232,
+        "lag_24h": 0.1257,
+        "hour": 0.097,
+        "is_rush": 0.0742,
+        "y_origin": 0.0428,
+        "delta_origin": 0.0364,
+        "roll3_origin": 0.0169,
+        "is_weekend": 0.0112,
+        "hour_sin": 0.0106,
+        "y_origin_1": 0.009,
+        "dayofweek": 0.0066,
+        "y_origin_2": 0.0063,
+        "is_holiday": 0.0023,
+        "month": 0.0017,
+        "o_temp_c": 0.0017,
+        "month_cos": 0.0015,
+        "weather_main (toutes catégories)": 0.0012,
+        "month_sin": 0.0011,
+        "o_clouds_all": 0.0008,
+        "o_rain_1h": 0.0002,
+        "o_snow_1h": 0.0
+      },
+      "residus_test": {
+        "distribution": {
+          "moyenne": 2.8,
+          "ecart_type": 317.9,
+          "p5": -440.8,
+          "p25": -111.2,
+          "p50": -0.6,
+          "p75": 134.4,
+          "p95": 445.7
+        },
+        "par_heure": [
+          {
+            "hour": 0,
+            "n": 365,
+            "mae": 110.5,
+            "rmse": 154.9,
+            "biais": 28.1
+          },
+          {
+            "hour": 1,
+            "n": 365,
+            "mae": 63.1,
+            "rmse": 99.7,
+            "biais": 21.6
+          },
+          {
+            "hour": 2,
+            "n": 327,
+            "mae": 52.0,
+            "rmse": 85.2,
+            "biais": 26.3
+          },
+          {
+            "hour": 3,
+            "n": 357,
+            "mae": 30.3,
+            "rmse": 50.0,
+            "biais": 2.6
+          },
+          {
+            "hour": 4,
+            "n": 362,
+            "mae": 59.2,
+            "rmse": 82.6,
+            "biais": -20.6
+          },
+          {
+            "hour": 5,
+            "n": 349,
+            "mae": 164.9,
+            "rmse": 254.5,
+            "biais": -61.3
+          },
+          {
+            "hour": 6,
+            "n": 347,
+            "mae": 211.9,
+            "rmse": 346.6,
+            "biais": 22.7
+          },
+          {
+            "hour": 7,
+            "n": 344,
+            "mae": 311.1,
+            "rmse": 462.3,
+            "biais": 9.8
+          },
+          {
+            "hour": 8,
+            "n": 359,
+            "mae": 285.0,
+            "rmse": 432.3,
+            "biais": 38.2
+          },
+          {
+            "hour": 9,
+            "n": 361,
+            "mae": 224.7,
+            "rmse": 310.6,
+            "biais": -25.5
+          },
+          {
+            "hour": 10,
+            "n": 363,
+            "mae": 197.2,
+            "rmse": 301.7,
+            "biais": -22.5
+          },
+          {
+            "hour": 11,
+            "n": 363,
+            "mae": 177.3,
+            "rmse": 261.9,
+            "biais": 3.8
+          },
+          {
+            "hour": 12,
+            "n": 363,
+            "mae": 186.7,
+            "rmse": 265.4,
+            "biais": -6.0
+          },
+          {
+            "hour": 13,
+            "n": 364,
+            "mae": 181.6,
+            "rmse": 290.6,
+            "biais": 2.8
+          },
+          {
+            "hour": 14,
+            "n": 364,
+            "mae": 180.5,
+            "rmse": 257.0,
+            "biais": 4.9
+          },
+          {
+            "hour": 15,
+            "n": 362,
+            "mae": 208.5,
+            "rmse": 334.4,
+            "biais": 2.5
+          },
+          {
+            "hour": 16,
+            "n": 362,
+            "mae": 318.4,
+            "rmse": 454.3,
+            "biais": -116.5
+          },
+          {
+            "hour": 17,
+            "n": 362,
+            "mae": 268.1,
+            "rmse": 431.4,
+            "biais": 35.0
+          },
+          {
+            "hour": 18,
+            "n": 364,
+            "mae": 228.7,
+            "rmse": 358.7,
+            "biais": 21.1
+          },
+          {
+            "hour": 19,
+            "n": 364,
+            "mae": 191.3,
+            "rmse": 277.4,
+            "biais": -15.2
+          },
+          {
+            "hour": 20,
+            "n": 364,
+            "mae": 179.4,
+            "rmse": 260.5,
+            "biais": -8.0
+          },
+          {
+            "hour": 21,
+            "n": 364,
+            "mae": 269.0,
+            "rmse": 383.1,
+            "biais": -3.3
+          },
+          {
+            "hour": 22,
+            "n": 364,
+            "mae": 339.3,
+            "rmse": 469.0,
+            "biais": -9.7
+          },
+          {
+            "hour": 23,
+            "n": 364,
+            "mae": 270.1,
+            "rmse": 404.4,
+            "biais": 3.3
+          }
+        ],
+        "par_type_jour": [
+          {
+            "type_jour": "férié",
+            "n": 259,
+            "mae": 301.7,
+            "rmse": 437.9,
+            "biais": 71.9
+          },
+          {
+            "type_jour": "ouvré",
+            "n": 5902,
+            "mae": 179.6,
+            "rmse": 301.0,
+            "biais": -2.7
+          },
+          {
+            "type_jour": "week-end",
+            "n": 2462,
+            "mae": 226.4,
+            "rmse": 341.3,
+            "biais": -10.9
+          }
+        ],
+        "par_mois": [
+          {
+            "month": 1,
+            "n": 734,
+            "mae": 252.3,
+            "rmse": 429.7,
+            "biais": 24.3
+          },
+          {
+            "month": 2,
+            "n": 670,
+            "mae": 211.1,
+            "rmse": 326.2,
+            "biais": 12.0
+          },
+          {
+            "month": 3,
+            "n": 694,
+            "mae": 206.3,
+            "rmse": 348.6,
+            "biais": -6.6
+          },
+          {
+            "month": 4,
+            "n": 719,
+            "mae": 276.4,
+            "rmse": 423.3,
+            "biais": 24.3
+          },
+          {
+            "month": 5,
+            "n": 738,
+            "mae": 166.7,
+            "rmse": 248.6,
+            "biais": 16.5
+          },
+          {
+            "month": 6,
+            "n": 714,
+            "mae": 142.9,
+            "rmse": 208.1,
+            "biais": -11.1
+          },
+          {
+            "month": 7,
+            "n": 744,
+            "mae": 154.0,
+            "rmse": 236.7,
+            "biais": 19.8
+          },
+          {
+            "month": 8,
+            "n": 724,
+            "mae": 140.7,
+            "rmse": 206.2,
+            "biais": -11.7
+          },
+          {
+            "month": 9,
+            "n": 720,
+            "mae": 170.1,
+            "rmse": 254.3,
+            "biais": 2.3
+          },
+          {
+            "month": 10,
+            "n": 743,
+            "mae": 191.6,
+            "rmse": 304.7,
+            "biais": -57.6
+          },
+          {
+            "month": 11,
+            "n": 699,
+            "mae": 204.9,
+            "rmse": 326.4,
+            "biais": -35.4
+          },
+          {
+            "month": 12,
+            "n": 724,
+            "mae": 244.9,
+            "rmse": 393.7,
+            "biais": -10.8
+          }
+        ],
+        "par_periode": [
+          {
+            "periode": "2017-T4",
+            "n": 2166,
+            "mae": 213.7,
+            "rmse": 343.6,
+            "biais": -34.8
+          },
+          {
+            "periode": "2018-T1",
+            "n": 2098,
+            "mae": 223.9,
+            "rmse": 372.5,
+            "biais": 10.2
+          },
+          {
+            "periode": "2018-T2",
+            "n": 2171,
+            "mae": 195.2,
+            "rmse": 307.6,
+            "biais": 10.0
+          },
+          {
+            "periode": "2018-T3",
+            "n": 2188,
+            "mae": 154.9,
+            "rmse": 233.3,
+            "biais": 3.6
+          }
+        ]
+      },
+      "promotion": {
+        "promote": true,
+        "reasons": [
+          "OK: rmse 273.75 vs best baseline 'Profil moyen (jour, heure, férié)' 356.95 (gain +23.3%, required 5%)",
+          "OK: r2 0.981 (floor 0.0)",
+          "no production model: first promotion"
+        ]
+      }
+    },
+    "6": {
+      "variables": [
+        "hour",
+        "dayofweek",
+        "month",
+        "is_weekend",
+        "is_holiday",
+        "is_rush",
+        "hour_sin",
+        "hour_cos",
+        "month_sin",
+        "month_cos",
+        "o_temp_c",
+        "o_rain_1h",
+        "o_snow_1h",
+        "o_clouds_all",
+        "y_origin",
+        "y_origin_1",
+        "y_origin_2",
+        "roll3_origin",
+        "delta_origin",
+        "lag_24h",
+        "lag_168h",
+        "o_weather_main"
+      ],
+      "n_train": 24546,
+      "n_test": 8620,
+      "bases_naives": {
+        "Profil moyen (jour, heure, férié)": {
+          "rmse": 430.7023,
+          "mae": 257.386,
+          "r2": 0.9524,
+          "mape_pct_vol>500": 10.13
+        },
+        "Persistance (valeur à t-h)": {
+          "rmse": 2841.7685,
+          "mae": 2394.0239,
+          "r2": -1.0727,
+          "mape_pct_vol>500": 103.5
+        },
+        "Saisonnière jour (t-24)": {
+          "rmse": 1026.3532,
+          "mae": 567.4527,
+          "r2": 0.7296,
+          "mape_pct_vol>500": 24.2
+        },
+        "Saisonnière semaine (t-168)": {
+          "rmse": 659.5641,
+          "mae": 343.2447,
+          "r2": 0.8883,
+          "mape_pct_vol>500": 13.5
+        }
+      },
+      "bases_naives_validation": {
+        "Profil moyen (jour, heure, férié)": {
+          "rmse": 356.4787,
+          "mae": 235.9974,
+          "r2": 0.9674,
+          "mape_pct_vol>500": 8.37
+        },
+        "Persistance (valeur à t-h)": {
+          "rmse": 2882.8302,
+          "mae": 2429.1075,
+          "r2": -1.1314,
+          "mape_pct_vol>500": 102.92
+        },
+        "Saisonnière jour (t-24)": {
+          "rmse": 1008.2707,
+          "mae": 538.9863,
+          "r2": 0.7393,
+          "mape_pct_vol>500": 22.36
+        },
+        "Saisonnière semaine (t-168)": {
+          "rmse": 517.5857,
+          "mae": 270.0233,
+          "r2": 0.9313,
+          "mape_pct_vol>500": 10.63
+        }
+      },
+      "recherche": [
+        {
+          "modele": "LinearRegression",
+          "params": {
+            "regParam": 0.1,
+            "elasticNetParam": 0.0
+          },
+          "validation": {
+            "rmse": 449.0519,
+            "mae": 310.845,
+            "r2": 0.9483,
+            "mape_pct_vol>500": 12.62
+          },
+          "duree_s": 7.8
+        },
+        {
+          "modele": "RandomForest",
+          "params": {
+            "maxDepth": 8,
+            "numTrees": 60,
+            "subsamplingRate": 0.8
+          },
+          "validation": {
+            "rmse": 311.4029,
+            "mae": 207.5268,
+            "r2": 0.9751,
+            "mape_pct_vol>500": 7.99
+          },
+          "duree_s": 23.5
+        },
+        {
+          "modele": "RandomForest",
+          "params": {
+            "maxDepth": 12,
+            "numTrees": 60,
+            "subsamplingRate": 0.8
+          },
+          "validation": {
+            "rmse": 285.2057,
+            "mae": 187.1883,
+            "r2": 0.9791,
+            "mape_pct_vol>500": 7.15
+          },
+          "duree_s": 72.6
+        },
+        {
+          "modele": "GBT",
+          "params": {
+            "maxDepth": 5,
+            "maxIter": 80,
+            "stepSize": 0.1
+          },
+          "validation": {
+            "rmse": 296.9756,
+            "mae": 196.5178,
+            "r2": 0.9774,
+            "mape_pct_vol>500": 7.39
+          },
+          "duree_s": 52.9
+        }
+      ],
+      "final": {
+        "LinearRegression": {
+          "params": {
+            "regParam": 0.1,
+            "elasticNetParam": 0.0
+          },
+          "validation": {
+            "rmse": 449.0519,
+            "mae": 310.845,
+            "r2": 0.9483,
+            "mape_pct_vol>500": 12.62
+          },
+          "test": {
+            "rmse": 530.4916,
+            "mae": 349.7363,
+            "r2": 0.9278,
+            "mape_pct_vol>500": 14.71
+          },
+          "duree_entrainement_s": 3.7
+        },
+        "RandomForest": {
+          "params": {
+            "maxDepth": 12,
+            "numTrees": 60,
+            "subsamplingRate": 0.8
+          },
+          "validation": {
+            "rmse": 285.2057,
+            "mae": 187.1883,
+            "r2": 0.9791,
+            "mape_pct_vol>500": 7.15
+          },
+          "test": {
+            "rmse": 358.2068,
+            "mae": 214.4876,
+            "r2": 0.9671,
+            "mape_pct_vol>500": 8.7
+          },
+          "duree_entrainement_s": 56.2
+        },
+        "GBT": {
+          "params": {
+            "maxDepth": 5,
+            "maxIter": 80,
+            "stepSize": 0.1
+          },
+          "validation": {
+            "rmse": 296.9756,
+            "mae": 196.5178,
+            "r2": 0.9774,
+            "mape_pct_vol>500": 7.39
+          },
+          "test": {
+            "rmse": 376.9917,
+            "mae": 229.581,
+            "r2": 0.9635,
+            "mape_pct_vol>500": 9.38
+          },
+          "duree_entrainement_s": 47.8
+        }
+      },
+      "meilleur": "RandomForest",
+      "gain_vs_meilleure_base_test": 0.1683,
+      "meilleure_base_test": "Profil moyen (jour, heure, férié)",
+      "intervalles_90": {
+        "couverture_cible": 0.9,
+        "global": 425.32053025015693,
+        "par_hour": {
+          "12": 436.5875679253786,
+          "13": 351.0316975634714,
+          "14": 364.7323200284627,
+          "18": 425.5455419988007,
+          "6": 366.3805945657168,
+          "9": 569.7975467711676,
+          "16": 426.6460587680822,
+          "17": 487.00332111989064,
+          "23": 794.3956393947542,
+          "5": 285.22971414222513,
+          "10": 330.9238757973044,
+          "1": 199.40197187601905,
+          "3": 82.43736730544771,
+          "7": 601.4586576285019,
+          "11": 396.6198745775346,
+          "15": 353.9823614391262,
+          "19": 425.32053025015693,
+          "20": 476.25805313333376,
+          "2": 129.67624333037242,
+          "4": 154.80513949036697,
+          "22": 586.5119486379976,
+          "0": 428.64031347402465,
+          "8": 553.6801041752769,
+          "21": 498.99328698739055
+        },
+        "groupe": "hour",
+        "couverture_observee": 0.874,
+        "largeur_moyenne": 812.3
+      },
+      "importance": {
+        "lag_168h": 0.3573,
+        "hour_cos": 0.2381,
+        "lag_24h": 0.137,
+        "hour": 0.0956,
+        "is_rush": 0.0606,
+        "hour_sin": 0.0192,
+        "y_origin_1": 0.0145,
+        "is_weekend": 0.0127,
+        "y_origin": 0.0126,
+        "y_origin_2": 0.0125,
+        "delta_origin": 0.0092,
+        "dayofweek": 0.009,
+        "roll3_origin": 0.0072,
+        "is_holiday": 0.0044,
+        "month": 0.0023,
+        "o_temp_c": 0.0021,
+        "month_cos": 0.0018,
+        "month_sin": 0.0014,
+        "weather_main (toutes catégories)": 0.0013,
+        "o_clouds_all": 0.001,
+        "o_rain_1h": 0.0002,
+        "o_snow_1h": 0.0
+      },
+      "residus_test": {
+        "distribution": {
+          "moyenne": 7.8,
+          "ecart_type": 358.1,
+          "p5": -473.7,
+          "p25": -103.4,
+          "p50": 5.8,
+          "p75": 152.2,
+          "p95": 488.7
+        },
+        "par_heure": [
+          {
+            "hour": 0,
+            "n": 364,
+            "mae": 112.6,
+            "rmse": 159.2,
+            "biais": 23.5
+          },
+          {
+            "hour": 1,
+            "n": 364,
+            "mae": 63.6,
+            "rmse": 102.1,
+            "biais": 16.5
+          },
+          {
+            "hour": 2,
+            "n": 327,
+            "mae": 56.7,
+            "rmse": 87.0,
+            "biais": 20.7
+          },
+          {
+            "hour": 3,
+            "n": 357,
+            "mae": 30.9,
+            "rmse": 48.2,
+            "biais": 4.6
+          },
+          {
+            "hour": 4,
+            "n": 362,
+            "mae": 60.5,
+            "rmse": 86.5,
+            "biais": -17.2
+          },
+          {
+            "hour": 5,
+            "n": 362,
+            "mae": 162.7,
+            "rmse": 265.7,
+            "biais": -58.0
+          },
+          {
+            "hour": 6,
+            "n": 362,
+            "mae": 220.9,
+            "rmse": 389.4,
+            "biais": 21.2
+          },
+          {
+            "hour": 7,
+            "n": 359,
+            "mae": 331.0,
+            "rmse": 529.3,
+            "biais": 15.6
+          },
+          {
+            "hour": 8,
+            "n": 348,
+            "mae": 313.4,
+            "rmse": 483.8,
+            "biais": 46.3
+          },
+          {
+            "hour": 9,
+            "n": 346,
+            "mae": 281.3,
+            "rmse": 408.1,
+            "biais": -43.0
+          },
+          {
+            "hour": 10,
+            "n": 349,
+            "mae": 218.6,
+            "rmse": 319.6,
+            "biais": -12.5
+          },
+          {
+            "hour": 11,
+            "n": 362,
+            "mae": 217.8,
+            "rmse": 311.9,
+            "biais": -29.9
+          },
+          {
+            "hour": 12,
+            "n": 364,
+            "mae": 208.5,
+            "rmse": 324.4,
+            "biais": -22.8
+          },
+          {
+            "hour": 13,
+            "n": 363,
+            "mae": 202.8,
+            "rmse": 343.6,
+            "biais": 1.9
+          },
+          {
+            "hour": 14,
+            "n": 363,
+            "mae": 209.8,
+            "rmse": 327.9,
+            "biais": -1.1
+          },
+          {
+            "hour": 15,
+            "n": 360,
+            "mae": 224.5,
+            "rmse": 386.3,
+            "biais": -5.6
+          },
+          {
+            "hour": 16,
+            "n": 361,
+            "mae": 339.1,
+            "rmse": 501.2,
+            "biais": -120.4
+          },
+          {
+            "hour": 17,
+            "n": 361,
+            "mae": 292.0,
+            "rmse": 480.1,
+            "biais": 11.2
+          },
+          {
+            "hour": 18,
+            "n": 365,
+            "mae": 268.8,
+            "rmse": 439.2,
+            "biais": 34.3
+          },
+          {
+            "hour": 19,
+            "n": 365,
+            "mae": 210.7,
+            "rmse": 315.6,
+            "biais": -27.9
+          },
+          {
+            "hour": 20,
+            "n": 365,
+            "mae": 191.4,
+            "rmse": 292.9,
+            "biais": -29.2
+          },
+          {
+            "hour": 21,
+            "n": 364,
+            "mae": 281.9,
+            "rmse": 399.5,
+            "biais": 4.0
+          },
+          {
+            "hour": 22,
+            "n": 364,
+            "mae": 355.3,
+            "rmse": 490.2,
+            "biais": -8.7
+          },
+          {
+            "hour": 23,
+            "n": 363,
+            "mae": 283.7,
+            "rmse": 421.7,
+            "biais": -6.8
+          }
+        ],
+        "par_type_jour": [
+          {
+            "type_jour": "férié",
+            "n": 259,
+            "mae": 379.6,
+            "rmse": 600.1,
+            "biais": 56.2
+          },
+          {
+            "type_jour": "ouvré",
+            "n": 5902,
+            "mae": 190.8,
+            "rmse": 325.7,
+            "biais": -7.4
+          },
+          {
+            "type_jour": "week-end",
+            "n": 2459,
+            "mae": 254.0,
+            "rmse": 396.5,
+            "biais": -15.3
+          }
+        ],
+        "par_mois": [
+          {
+            "month": 1,
+            "n": 734,
+            "mae": 285.1,
+            "rmse": 486.5,
+            "biais": 19.1
+          },
+          {
+            "month": 2,
+            "n": 670,
+            "mae": 242.3,
+            "rmse": 378.7,
+            "biais": 12.4
+          },
+          {
+            "month": 3,
+            "n": 691,
+            "mae": 222.1,
+            "rmse": 381.0,
+            "biais": -7.7
+          },
+          {
+            "month": 4,
+            "n": 719,
+            "mae": 313.3,
+            "rmse": 521.9,
+            "biais": 29.9
+          },
+          {
+            "month": 5,
+            "n": 738,
+            "mae": 172.3,
+            "rmse": 255.5,
+            "biais": 7.9
+          },
+          {
+            "month": 6,
+            "n": 714,
+            "mae": 154.1,
+            "rmse": 222.9,
+            "biais": -22.1
+          },
+          {
+            "month": 7,
+            "n": 744,
+            "mae": 163.8,
+            "rmse": 260.3,
+            "biais": 18.2
+          },
+          {
+            "month": 8,
+            "n": 724,
+            "mae": 146.3,
+            "rmse": 211.2,
+            "biais": -22.7
+          },
+          {
+            "month": 9,
+            "n": 720,
+            "mae": 174.8,
+            "rmse": 254.4,
+            "biais": -0.2
+          },
+          {
+            "month": 10,
+            "n": 743,
+            "mae": 204.4,
+            "rmse": 330.6,
+            "biais": -75.4
+          },
+          {
+            "month": 11,
+            "n": 699,
+            "mae": 229.4,
+            "rmse": 398.5,
+            "biais": -44.4
+          },
+          {
+            "month": 12,
+            "n": 724,
+            "mae": 270.1,
+            "rmse": 431.6,
+            "biais": -7.6
+          }
+        ],
+        "par_periode": [
+          {
+            "periode": "2017-T4",
+            "n": 2166,
+            "mae": 234.4,
+            "rmse": 388.6,
+            "biais": -42.7
+          },
+          {
+            "periode": "2018-T1",
+            "n": 2095,
+            "mae": 250.6,
+            "rmse": 420.3,
+            "biais": 8.2
+          },
+          {
+            "periode": "2018-T2",
+            "n": 2171,
+            "mae": 213.0,
+            "rmse": 358.8,
+            "biais": 5.3
+          },
+          {
+            "periode": "2018-T3",
+            "n": 2188,
+            "mae": 161.6,
+            "rmse": 243.1,
+            "biais": -1.4
+          }
+        ]
+      },
+      "promotion": {
+        "promote": true,
+        "reasons": [
+          "OK: rmse 285.21 vs best baseline 'Profil moyen (jour, heure, férié)' 356.48 (gain +20.0%, required 5%)",
+          "OK: r2 0.979 (floor 0.0)",
+          "no production model: first promotion"
+        ]
+      }
+    },
+    "24": {
+      "variables": [
+        "hour",
+        "dayofweek",
+        "month",
+        "is_weekend",
+        "is_holiday",
+        "is_rush",
+        "hour_sin",
+        "hour_cos",
+        "month_sin",
+        "month_cos",
+        "o_temp_c",
+        "o_rain_1h",
+        "o_snow_1h",
+        "o_clouds_all",
+        "y_origin",
+        "y_origin_1",
+        "y_origin_2",
+        "roll3_origin",
+        "delta_origin",
+        "lag_168h",
+        "o_weather_main"
+      ],
+      "n_train": 25272,
+      "n_test": 8647,
+      "bases_naives": {
+        "Profil moyen (jour, heure, férié)": {
+          "rmse": 433.0623,
+          "mae": 258.7492,
+          "r2": 0.9516,
+          "mape_pct_vol>500": 10.09
+        },
+        "Persistance (valeur à t-h)": {
+          "rmse": 1028.1804,
+          "mae": 569.883,
+          "r2": 0.7274,
+          "mape_pct_vol>500": 24.17
+        },
+        "Saisonnière jour (t-24)": {
+          "rmse": 1028.1804,
+          "mae": 569.883,
+          "r2": 0.7274,
+          "mape_pct_vol>500": 24.17
+        },
+        "Saisonnière semaine (t-168)": {
+          "rmse": 659.5261,
+          "mae": 344.3055,
+          "r2": 0.8879,
+          "mape_pct_vol>500": 13.47
+        }
+      },
+      "bases_naives_validation": {
+        "Profil moyen (jour, heure, férié)": {
+          "rmse": 355.6243,
+          "mae": 235.4747,
+          "r2": 0.9676,
+          "mape_pct_vol>500": 8.33
+        },
+        "Persistance (valeur à t-h)": {
+          "rmse": 1006.6512,
+          "mae": 537.7257,
+          "r2": 0.74,
+          "mape_pct_vol>500": 22.27
+        },
+        "Saisonnière jour (t-24)": {
+          "rmse": 1006.6512,
+          "mae": 537.7257,
+          "r2": 0.74,
+          "mape_pct_vol>500": 22.27
+        },
+        "Saisonnière semaine (t-168)": {
+          "rmse": 513.0716,
+          "mae": 268.8021,
+          "r2": 0.9325,
+          "mape_pct_vol>500": 10.59
+        }
+      },
+      "recherche": [
+        {
+          "modele": "LinearRegression",
+          "params": {
+            "regParam": 0.1,
+            "elasticNetParam": 0.0
+          },
+          "validation": {
+            "rmse": 447.9261,
+            "mae": 308.9844,
+            "r2": 0.9485,
+            "mape_pct_vol>500": 12.55
+          },
+          "duree_s": 2.7
+        },
+        {
+          "modele": "RandomForest",
+          "params": {
+            "maxDepth": 8,
+            "numTrees": 60,
+            "subsamplingRate": 0.8
+          },
+          "validation": {
+            "rmse": 315.1581,
+            "mae": 208.585,
+            "r2": 0.9745,
+            "mape_pct_vol>500": 8.05
+          },
+          "duree_s": 11.0
+        },
+        {
+          "modele": "RandomForest",
+          "params": {
+            "maxDepth": 12,
+            "numTrees": 60,
+            "subsamplingRate": 0.8
+          },
+          "validation": {
+            "rmse": 296.4518,
+            "mae": 193.0492,
+            "r2": 0.9775,
+            "mape_pct_vol>500": 7.31
+          },
+          "duree_s": 42.2
+        },
+        {
+          "modele": "GBT",
+          "params": {
+            "maxDepth": 5,
+            "maxIter": 80,
+            "stepSize": 0.1
+          },
+          "validation": {
+            "rmse": 306.1733,
+            "mae": 202.4731,
+            "r2": 0.976,
+            "mape_pct_vol>500": 7.64
+          },
+          "duree_s": 37.0
+        }
+      ],
+      "final": {
+        "LinearRegression": {
+          "params": {
+            "regParam": 0.1,
+            "elasticNetParam": 0.0
+          },
+          "validation": {
+            "rmse": 447.9261,
+            "mae": 308.9844,
+            "r2": 0.9485,
+            "mape_pct_vol>500": 12.55
+          },
+          "test": {
+            "rmse": 536.5164,
+            "mae": 351.973,
+            "r2": 0.9258,
+            "mape_pct_vol>500": 14.65
+          },
+          "duree_entrainement_s": 1.8
+        },
+        "RandomForest": {
+          "params": {
+            "maxDepth": 12,
+            "numTrees": 60,
+            "subsamplingRate": 0.8
+          },
+          "validation": {
+            "rmse": 296.4518,
+            "mae": 193.0492,
+            "r2": 0.9775,
+            "mape_pct_vol>500": 7.31
+          },
+          "test": {
+            "rmse": 385.6795,
+            "mae": 226.206,
+            "r2": 0.9616,
+            "mape_pct_vol>500": 9.13
+          },
+          "duree_entrainement_s": 41.2
+        },
+        "GBT": {
+          "params": {
+            "maxDepth": 5,
+            "maxIter": 80,
+            "stepSize": 0.1
+          },
+          "validation": {
+            "rmse": 306.1733,
+            "mae": 202.4731,
+            "r2": 0.976,
+            "mape_pct_vol>500": 7.64
+          },
+          "test": {
+            "rmse": 397.3163,
+            "mae": 238.315,
+            "r2": 0.9593,
+            "mape_pct_vol>500": 9.74
+          },
+          "duree_entrainement_s": 36.9
+        }
+      },
+      "meilleur": "RandomForest",
+      "gain_vs_meilleure_base_test": 0.1094,
+      "meilleure_base_test": "Profil moyen (jour, heure, férié)",
+      "intervalles_90": {
+        "couverture_cible": 0.9,
+        "global": 433.05291236773746,
+        "par_hour": {
+          "12": 479.6780645582767,
+          "13": 348.5593212349877,
+          "14": 399.95479075236744,
+          "18": 476.5786761719528,
+          "6": 365.44270401357824,
+          "9": 482.46085418559323,
+          "16": 483.9235315516644,
+          "17": 505.9056890756892,
+          "23": 824.6310543816298,
+          "5": 240.88927621457287,
+          "10": 324.6893804284491,
+          "1": 196.00752695502047,
+          "3": 84.5690461367098,
+          "7": 667.080806028931,
+          "11": 371.7156887600049,
+          "15": 406.1863090780844,
+          "19": 400.2563917016305,
+          "20": 414.1047743867516,
+          "2": 118.65041556525,
+          "4": 129.67695673882554,
+          "22": 543.5519851084414,
+          "0": 445.53061828261616,
+          "8": 529.9143317040828,
+          "21": 553.749768426348
+        },
+        "groupe": "hour",
+        "couverture_observee": 0.8647,
+        "largeur_moyenne": 820.9
+      },
+      "importance": {
+        "lag_168h": 0.364,
+        "hour_cos": 0.1968,
+        "y_origin": 0.1467,
+        "hour": 0.0798,
+        "roll3_origin": 0.0495,
+        "is_rush": 0.049,
+        "y_origin_1": 0.0436,
+        "is_weekend": 0.0208,
+        "hour_sin": 0.0116,
+        "dayofweek": 0.0099,
+        "y_origin_2": 0.0076,
+        "is_holiday": 0.005,
+        "delta_origin": 0.0042,
+        "o_temp_c": 0.0029,
+        "month": 0.0022,
+        "month_cos": 0.0021,
+        "month_sin": 0.0015,
+        "weather_main (toutes catégories)": 0.0015,
+        "o_clouds_all": 0.0011,
+        "o_rain_1h": 0.0002,
+        "o_snow_1h": 0.0
+      },
+      "residus_test": {
+        "distribution": {
+          "moyenne": 11.6,
+          "ecart_type": 385.5,
+          "p5": -504.9,
+          "p25": -100.1,
+          "p50": 9.0,
+          "p75": 158.9,
+          "p95": 521.7
+        },
+        "par_heure": [
+          {
+            "hour": 0,
+            "n": 365,
+            "mae": 112.6,
+            "rmse": 161.2,
+            "biais": 18.2
+          },
+          {
+            "hour": 1,
+            "n": 365,
+            "mae": 65.4,
+            "rmse": 105.7,
+            "biais": 11.8
+          },
+          {
+            "hour": 2,
+            "n": 327,
+            "mae": 54.9,
+            "rmse": 84.9,
+            "biais": 18.0
+          },
+          {
+            "hour": 3,
+            "n": 344,
+            "mae": 30.5,
+            "rmse": 45.7,
+            "biais": 2.6
+          },
+          {
+            "hour": 4,
+            "n": 347,
+            "mae": 55.2,
+            "rmse": 80.6,
+            "biais": -15.0
+          },
+          {
+            "hour": 5,
+            "n": 360,
+            "mae": 160.8,
+            "rmse": 271.1,
+            "biais": -39.4
+          },
+          {
+            "hour": 6,
+            "n": 362,
+            "mae": 221.6,
+            "rmse": 405.6,
+            "biais": 34.2
+          },
+          {
+            "hour": 7,
+            "n": 359,
+            "mae": 330.0,
+            "rmse": 547.4,
+            "biais": 19.1
+          },
+          {
+            "hour": 8,
+            "n": 361,
+            "mae": 306.1,
+            "rmse": 503.9,
+            "biais": 38.3
+          },
+          {
+            "hour": 9,
+            "n": 361,
+            "mae": 292.3,
+            "rmse": 448.9,
+            "biais": -48.4
+          },
+          {
+            "hour": 10,
+            "n": 364,
+            "mae": 222.3,
+            "rmse": 348.7,
+            "biais": 2.3
+          },
+          {
+            "hour": 11,
+            "n": 364,
+            "mae": 225.6,
+            "rmse": 340.5,
+            "biais": -6.7
+          },
+          {
+            "hour": 12,
+            "n": 365,
+            "mae": 239.8,
+            "rmse": 370.3,
+            "biais": -53.9
+          },
+          {
+            "hour": 13,
+            "n": 365,
+            "mae": 227.4,
+            "rmse": 375.2,
+            "biais": -5.6
+          },
+          {
+            "hour": 14,
+            "n": 365,
+            "mae": 232.1,
+            "rmse": 362.4,
+            "biais": -39.0
+          },
+          {
+            "hour": 15,
+            "n": 362,
+            "mae": 264.4,
+            "rmse": 435.3,
+            "biais": -38.2
+          },
+          {
+            "hour": 16,
+            "n": 362,
+            "mae": 368.3,
+            "rmse": 561.7,
+            "biais": -120.3
+          },
+          {
+            "hour": 17,
+            "n": 362,
+            "mae": 332.4,
+            "rmse": 540.2,
+            "biais": -15.6
+          },
+          {
+            "hour": 18,
+            "n": 364,
+            "mae": 289.5,
+            "rmse": 477.7,
+            "biais": 31.5
+          },
+          {
+            "hour": 19,
+            "n": 364,
+            "mae": 230.4,
+            "rmse": 351.2,
+            "biais": -25.0
+          },
+          {
+            "hour": 20,
+            "n": 365,
+            "mae": 205.1,
+            "rmse": 314.7,
+            "biais": -2.8
+          },
+          {
+            "hour": 21,
+            "n": 365,
+            "mae": 286.0,
+            "rmse": 413.7,
+            "biais": -8.6
+          },
+          {
+            "hour": 22,
+            "n": 365,
+            "mae": 349.9,
+            "rmse": 491.2,
+            "biais": -15.4
+          },
+          {
+            "hour": 23,
+            "n": 364,
+            "mae": 293.7,
+            "rmse": 440.2,
+            "biais": -16.5
+          }
+        ],
+        "par_type_jour": [
+          {
+            "type_jour": "férié",
+            "n": 260,
+            "mae": 521.8,
+            "rmse": 782.7,
+            "biais": 105.5
+          },
+          {
+            "type_jour": "ouvré",
+            "n": 5916,
+            "mae": 197.3,
+            "rmse": 343.2,
+            "biais": -11.9
+          },
+          {
+            "type_jour": "week-end",
+            "n": 2471,
+            "mae": 264.3,
+            "rmse": 417.1,
+            "biais": -23.1
+          }
+        ],
+        "par_mois": [
+          {
+            "month": 1,
+            "n": 738,
+            "mae": 315.4,
+            "rmse": 542.7,
+            "biais": 9.2
+          },
+          {
+            "month": 2,
+            "n": 668,
+            "mae": 249.2,
+            "rmse": 391.2,
+            "biais": 5.9
+          },
+          {
+            "month": 3,
+            "n": 702,
+            "mae": 235.9,
+            "rmse": 410.5,
+            "biais": -7.3
+          },
+          {
+            "month": 4,
+            "n": 719,
+            "mae": 319.0,
+            "rmse": 556.1,
+            "biais": 39.4
+          },
+          {
+            "month": 5,
+            "n": 739,
+            "mae": 167.7,
+            "rmse": 251.0,
+            "biais": 11.7
+          },
+          {
+            "month": 6,
+            "n": 715,
+            "mae": 153.9,
+            "rmse": 230.6,
+            "biais": -20.6
+          },
+          {
+            "month": 7,
+            "n": 744,
+            "mae": 176.7,
+            "rmse": 302.2,
+            "biais": 22.9
+          },
+          {
+            "month": 8,
+            "n": 728,
+            "mae": 151.1,
+            "rmse": 220.3,
+            "biais": -25.1
+          },
+          {
+            "month": 9,
+            "n": 720,
+            "mae": 180.8,
+            "rmse": 268.7,
+            "biais": -4.7
+          },
+          {
+            "month": 10,
+            "n": 743,
+            "mae": 227.8,
+            "rmse": 395.7,
+            "biais": -94.7
+          },
+          {
+            "month": 11,
+            "n": 703,
+            "mae": 243.9,
+            "rmse": 399.7,
+            "biais": -67.6
+          },
+          {
+            "month": 12,
+            "n": 728,
+            "mae": 296.1,
+            "rmse": 465.2,
+            "biais": -7.2
+          }
+        ],
+        "par_periode": [
+          {
+            "periode": "2017-T4",
+            "n": 2174,
+            "mae": 255.9,
+            "rmse": 421.5,
+            "biais": -56.7
+          },
+          {
+            "periode": "2018-T1",
+            "n": 2108,
+            "mae": 267.9,
+            "rmse": 455.8,
+            "biais": 2.7
+          },
+          {
+            "periode": "2018-T2",
+            "n": 2173,
+            "mae": 213.2,
+            "rmse": 375.8,
+            "biais": 10.2
+          },
+          {
+            "periode": "2018-T3",
+            "n": 2192,
+            "mae": 169.5,
+            "rmse": 266.1,
+            "biais": -2.1
+          }
+        ]
+      },
+      "promotion": {
+        "promote": true,
+        "reasons": [
+          "OK: rmse 296.45 vs best baseline 'Profil moyen (jour, heure, férié)' 355.62 (gain +16.6%, required 5%)",
+          "OK: r2 0.978 (floor 0.0)",
+          "no production model: first promotion"
+        ]
+      }
+    }
+  },
+  "reference_h1_meteo_oracle": {
+    "scenario_B_meteo_oracle": {
+      "rmse": 234.9862,
+      "mae": 151.8987,
+      "r2": 0.9858,
+      "mape_pct_vol>500": 5.88
+    }
+  },
+  "methode": "modèles directs par horizon ; sélection sur la validation ; intervalles conformes (quantile 90 % des |résidus| de validation par heure)"
+}

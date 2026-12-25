@@ -1,0 +1,147 @@
+{
+  "name": "pred_B",
+  "task": "regression (volume, heure t)",
+  "created_at": "2026-12-25T13:04:04+00:00",
+  "code": {
+    "trafficflow": "0.2.0",
+    "git": "34510e72be2b01d2b429c37f9c5fdd1ba781b8e4-dirty"
+  },
+  "runtime": {
+    "python": "3.12.16",
+    "spark": "4.0.1"
+  },
+  "dataset": {
+    "path": "data/Metro_Interstate_Traffic_Volume.csv",
+    "sha256": "0411ba6c43127a29cefa4d8f39708b9d77979d9dcf895f2d212506fe947b673c"
+  },
+  "split": {
+    "train_end": "2017-10-01 00:00:00",
+    "valid_start": "2017-04-01 00:00:00",
+    "train": 24738,
+    "test": 8629,
+    "train_periode": [
+      "2012-10-09 09:00:00",
+      "2017-09-30 23:00:00"
+    ],
+    "test_periode": [
+      "2017-10-01 00:00:00",
+      "2018-09-30 23:00:00"
+    ],
+    "lignes_ecartees_sans_retards": 7208
+  },
+  "features": [
+    "temp_c",
+    "rain_1h",
+    "snow_1h",
+    "clouds_all",
+    "hour",
+    "dayofweek",
+    "month",
+    "is_weekend",
+    "is_holiday",
+    "is_rush",
+    "hour_sin",
+    "hour_cos",
+    "month_sin",
+    "month_cos",
+    "lag_1h",
+    "lag_24h",
+    "lag_168h",
+    "roll3_mean",
+    "delta_1h",
+    "weather_main"
+  ],
+  "params": {
+    "maxDepth": 12,
+    "numTrees": 60,
+    "subsamplingRate": 0.8
+  },
+  "metrics": {
+    "famille": "RandomForest",
+    "validation": {
+      "rmse": 230.3779,
+      "mae": 149.913,
+      "r2": 0.9864,
+      "mape_pct_vol>500": 5.66
+    },
+    "test": {
+      "rmse": 234.9862,
+      "mae": 151.8987,
+      "r2": 0.9858,
+      "mape_pct_vol>500": 5.88
+    },
+    "importance": {
+      "lag_1h": 0.2911,
+      "lag_168h": 0.2239,
+      "hour_cos": 0.1537,
+      "lag_24h": 0.1478,
+      "hour": 0.0522,
+      "is_rush": 0.0465,
+      "roll3_mean": 0.0389,
+      "delta_1h": 0.02,
+      "hour_sin": 0.0135,
+      "is_weekend": 0.0047,
+      "dayofweek": 0.0021,
+      "temp_c": 0.0015,
+      "month_cos": 0.0009,
+      "month": 0.0007,
+      "weather_main (toutes catégories)": 0.0007,
+      "is_holiday": 0.0006,
+      "month_sin": 0.0006,
+      "clouds_all": 0.0005,
+      "rain_1h": 0.0001,
+      "snow_1h": 0.0
+    },
+    "intervalles": {
+      "couverture_cible": 0.9,
+      "global": 330.28988563006624,
+      "par_hour": {
+        "12": 284.87852673371617,
+        "13": 275.3128649017244,
+        "14": 263.8428943182389,
+        "18": 374.97289882542145,
+        "6": 311.8392504321482,
+        "9": 408.7331855877692,
+        "16": 370.7639838578034,
+        "17": 382.02959935853505,
+        "23": 639.1624640108537,
+        "5": 223.30833330784355,
+        "10": 295.15628790816663,
+        "1": 150.41352172092616,
+        "3": 70.38970668726301,
+        "7": 481.844101403628,
+        "11": 264.64092469925527,
+        "15": 293.1892761559757,
+        "19": 344.1318152686481,
+        "20": 297.73426618500207,
+        "2": 97.07843644068055,
+        "4": 115.51704382386015,
+        "22": 551.9342454097105,
+        "0": 252.90229179302537,
+        "8": 382.6982071334787,
+        "21": 470.27273412691784
+      },
+      "groupe": "hour",
+      "couverture_observee": 0.8962,
+      "largeur_moyenne": 637.4
+    }
+  },
+  "notes": [
+    "météo observée à l'heure t utilisée comme variable (oracle, voir docs/PROJECT_AUDIT.md L2)"
+  ],
+  "promotion": {
+    "promote": true,
+    "reasons": [
+      "OK: rmse 230.38 vs best baseline 'Profil moyen (jour, heure, férié)' 354.65 (gain +35.0%, required 5%)",
+      "OK: r2 0.986 (floor 0.0)",
+      "production model has no model card (pre-Phase-3 artifact): compared with baselines only"
+    ]
+  },
+  "policy": {
+    "metric": "rmse",
+    "min_gain_vs_baseline": 0.05,
+    "max_regression_vs_prod": 0.0,
+    "min_r2": 0.0
+  },
+  "status": "production"
+}

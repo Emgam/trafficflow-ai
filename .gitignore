@@ -40,3 +40,8 @@ Thumbs.db
 
 # --- Node (report builder, future frontend) ---
 node_modules/
+
+# --- Model lifecycle: only production models are tracked (see trafficflow/model_store.py) ---
+models/candidates/
+models/archive/
+models/*.tmp/

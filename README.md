@@ -26,6 +26,18 @@ pytest            # les tests Spark sont ignorés si Java/pyspark sont absents
 ruff check src tests
 ```
 
+Phase 3 (évaluation et gestion des modèles) : base naïve h-24, F1 macro, analyse des résidus,
+modèles directs par horizon (`06_forecast_horizons.py`), intervalles de prévision conformes,
+fiche `model_card.json` à côté de chaque modèle et **porte de promotion** : un modèle entraîné est
+d'abord enregistré comme candidat (`models/candidates/`) et ne remplace le modèle de production que
+s'il bat les bases naïves d'au moins 5 % et ne régresse pas par rapport à la production (métriques
+de validation). L'ancien modèle est archivé (`models/archive/`) :
+
+```bash
+python -m trafficflow.model_store status
+python -m trafficflow.model_store rollback pred_B
+```
+
 Sans Java local, tout passe par Docker :
 
 ```bash
@@ -45,6 +57,7 @@ docker run --rm -v "$PWD:/app" trafficflow-spark-dev python src/01_eda_preparati
 | `src/01_eda_preparation.py` | Analyse exploratoire, qualité des données, nettoyage -> `data/*.parquet`, figures `eda_*` |
 | `src/02_prediction.py` | Régression Spark ML (linéaire, Random Forest, GBT), 2 scénarios, bases naïves -> `models/pred_A`, `models/pred_B` |
 | `src/03_congestion.py` | Niveaux de congestion (quantiles + KMeans), classifieur RF, détection d'anomalies (z-score) |
+| `src/06_forecast_horizons.py` | Prévision directe à h = 1, 3, 6, 24 h (information disponible à t-h uniquement), bases naïves par horizon, intervalles à 90 %, promotion -> `models/forecast_h*` |
 | `src/04_stream_simulator.py` | Simulateur de capteurs : rejoue l'année de test fichier par fichier |
 | `src/05_streaming.py` | Spark Structured Streaming : surveillance en continu (foreachBatch) + fenêtres glissantes avec watermark |
 | `run_all.sh` / `run_all.ps1` | Exécutent toutes les étapes dans l'ordre (Linux-macOS / Windows) |

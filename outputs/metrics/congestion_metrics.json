@@ -53,6 +53,19 @@
       "Dense": 0.7877,
       "Congestionné": 0.8309
     },
+    "f1_par_niveau": {
+      "Fluide": 0.9726,
+      "Modéré": 0.8709,
+      "Dense": 0.7822,
+      "Congestionné": 0.862
+    },
+    "f1_macro": 0.8719,
+    "support_par_niveau": {
+      "Fluide": 4171,
+      "Modéré": 2229,
+      "Dense": 1357,
+      "Congestionné": 872
+    },
     "erreurs_plus_d_un_niveau_pct": 0.06,
     "matrice_confusion": [
       [
@@ -98,6 +111,19 @@
         "Dense": 0.6704,
         "Congestionné": 0.8517
       },
+      "f1_par_niveau": {
+        "Fluide": 0.9554,
+        "Modéré": 0.7976,
+        "Dense": 0.6453,
+        "Congestionné": 0.7633
+      },
+      "f1_macro": 0.7904,
+      "support_par_niveau": {
+        "Fluide": 4171,
+        "Modéré": 2229,
+        "Dense": 1357,
+        "Congestionné": 872
+      },
       "erreurs_plus_d_un_niveau_pct": 0.38,
       "matrice_confusion": [
         [
@@ -142,6 +168,19 @@
         "Dense": 0.7755,
         "Congestionné": 0.882
       },
+      "f1_par_niveau": {
+        "Fluide": 0.974,
+        "Modéré": 0.8697,
+        "Dense": 0.7823,
+        "Congestionné": 0.856
+      },
+      "f1_macro": 0.8705,
+      "support_par_niveau": {
+        "Fluide": 4171,
+        "Modéré": 2229,
+        "Dense": 1357,
+        "Congestionné": 872
+      },
       "erreurs_plus_d_un_niveau_pct": 0.06,
       "matrice_confusion": [
         [
@@ -185,6 +224,19 @@
         "Modéré": 0.7887,
         "Dense": 0.6521,
         "Congestionné": 0.8567
+      },
+      "f1_par_niveau": {
+        "Fluide": 0.9556,
+        "Modéré": 0.8043,
+        "Dense": 0.6715,
+        "Congestionné": 0.7265
+      },
+      "f1_macro": 0.7895,
+      "support_par_niveau": {
+        "Fluide": 4171,
+        "Modéré": 2229,
+        "Dense": 1357,
+        "Congestionné": 872
       },
       "erreurs_plus_d_un_niveau_pct": 0.67,
       "matrice_confusion": [

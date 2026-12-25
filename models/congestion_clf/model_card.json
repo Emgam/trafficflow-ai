@@ -1,0 +1,116 @@
+{
+  "name": "congestion_clf",
+  "task": "classification (niveau d'intensité relative, heure t)",
+  "created_at": "2026-12-25T13:07:13+00:00",
+  "code": {
+    "trafficflow": "0.2.0",
+    "git": "34510e72be2b01d2b429c37f9c5fdd1ba781b8e4-dirty"
+  },
+  "runtime": {
+    "python": "3.12.16",
+    "spark": "4.0.1"
+  },
+  "dataset": {
+    "path": "data/Metro_Interstate_Traffic_Volume.csv",
+    "sha256": "0411ba6c43127a29cefa4d8f39708b9d77979d9dcf895f2d212506fe947b673c"
+  },
+  "split": {
+    "train_end": "2017-10-01 00:00:00"
+  },
+  "features": [
+    "temp_c",
+    "rain_1h",
+    "snow_1h",
+    "clouds_all",
+    "hour",
+    "dayofweek",
+    "month",
+    "is_weekend",
+    "is_holiday",
+    "is_rush",
+    "hour_sin",
+    "hour_cos",
+    "month_sin",
+    "month_cos",
+    "lag_1h",
+    "lag_24h",
+    "lag_168h",
+    "roll3_mean",
+    "delta_1h",
+    "weather_main"
+  ],
+  "params": {
+    "numTrees": 100,
+    "maxDepth": 12,
+    "classWeights": "n / (k * n_c)"
+  },
+  "metrics": {
+    "test": {
+      "accuracy": 0.9052,
+      "f1": 0.9052,
+      "weightedRecall": 0.9052,
+      "recall_par_niveau": {
+        "Fluide": 0.971,
+        "Modéré": 0.8641,
+        "Dense": 0.7767,
+        "Congestionné": 0.8956
+      },
+      "precision_par_niveau": {
+        "Fluide": 0.9743,
+        "Modéré": 0.8778,
+        "Dense": 0.7877,
+        "Congestionné": 0.8309
+      },
+      "f1_par_niveau": {
+        "Fluide": 0.9726,
+        "Modéré": 0.8709,
+        "Dense": 0.7822,
+        "Congestionné": 0.862
+      },
+      "f1_macro": 0.8719,
+      "support_par_niveau": {
+        "Fluide": 4171,
+        "Modéré": 2229,
+        "Dense": 1357,
+        "Congestionné": 872
+      },
+      "erreurs_plus_d_un_niveau_pct": 0.06,
+      "matrice_confusion": [
+        [
+          4050,
+          120,
+          1,
+          0
+        ],
+        [
+          107,
+          1926,
+          195,
+          1
+        ],
+        [
+          0,
+          145,
+          1054,
+          158
+        ],
+        [
+          0,
+          3,
+          88,
+          781
+        ]
+      ]
+    },
+    "seuils": [
+      3397.0,
+      4943.0,
+      5830.0
+    ]
+  },
+  "notes": [
+    "niveaux = quantiles du volume (intensité relative), pas une congestion vérifiée",
+    "pas de porte de promotion pour le classifieur (prévue en phase 7)"
+  ],
+  "status": "production (non soumis à la porte de promotion)"
+}

@@ -31,6 +31,7 @@ from trafficflow.config import (
     LEVEL_NAMES,
     MODEL_DIR,
     PROFILE_PARQUET,
+    RAW_CSV,
     TEST_PREDICTIONS_PARQUET,
     TRAIN_END,
     Z_THRESHOLD,
@@ -47,6 +48,7 @@ from trafficflow.congestion import (
 )
 from trafficflow.features import FEATURES_B, LAG_COLS
 from trafficflow.io import require, save_json
+from trafficflow.model_card import build_card, write_card
 from trafficflow.spark import get_spark
 from trafficflow.viz import INK2, LEVEL_COLORS, SEQ, SERIES, plt, save
 
@@ -135,6 +137,14 @@ def main():
     pred_clf = clf_model.transform(test).cache()
     m_clf = class_metrics(pred_clf)
     print("Classifieur RF :", {k: v for k, v in m_clf.items() if k != "matrice_confusion"})
+    write_card(os.path.join(MODEL_DIR, "congestion_clf"), {
+        **build_card("congestion_clf", "classification (niveau d'intensité relative, heure t)", num + ["weather_main"],
+                     {"numTrees": 100, "maxDepth": 12, "classWeights": "n / (k * n_c)"},
+                     {"test": {k: v for k, v in m_clf.items()}, "seuils": th},
+                     RAW_CSV, {"train_end": TRAIN_END}, spark.version,
+                     notes=["niveaux = quantiles du volume (intensité relative), pas une congestion vérifiée",
+                            "pas de porte de promotion pour le classifieur (prévue en phase 7)"]),
+        "status": "production (non soumis à la porte de promotion)"})
 
     # Comparison: volume predicted by the regressions, mapped to levels with the same thresholds
     m_reg = {}

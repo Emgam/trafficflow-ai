@@ -15,19 +15,31 @@ Découpage strictement chronologique ; réglage des hyperparamètres sur les
 Sorties : models/pred_A, models/pred_B (PipelineModel), outputs/metrics/prediction_*.json,
           data/test_predictions.parquet, outputs/figures/pred_*.png
 """
-import os
-
 from pyspark.sql import functions as F
 
 from trafficflow.cli import run_cli
-from trafficflow.config import FEATURES_PARQUET, LABEL, MODEL_DIR, TEST_PREDICTIONS_PARQUET, TRAIN_END
+from trafficflow.config import FEATURES_PARQUET, LABEL, RAW_CSV, TEST_PREDICTIONS_PARQUET, TRAIN_END, VALID_START
+from trafficflow.evaluation import (
+    baseline_metrics,
+    conformal_halfwidths,
+    interval_coverage,
+    residual_report,
+    with_baselines,
+    with_intervals,
+)
 from trafficflow.features import FEATURES_A, FEATURES_B, LAG_COLS
 from trafficflow.io import require, save_json
-from trafficflow.modeling import feature_importance, run_scenario
-from trafficflow.modeling import regression_metrics as metrics
+from trafficflow.model_card import build_card
+from trafficflow.model_store import promote_if_better, save_candidate
+from trafficflow.modeling import feature_importance, tune_select_fit
 from trafficflow.spark import get_spark
 from trafficflow.viz import INK2, SERIES, plt, save
 
+BASELINE_COLS = {"pred_h1": "lag_1h", "pred_h24": "lag_24h", "pred_h168": "lag_168h"}
+BASELINE_NAMES = {"Profil moyen (jour, heure, férié)": "pred_profil",
+                  "Persistance semaine précédente (h-168)": "pred_h168",
+                  "Persistance heure précédente (h-1)": "pred_h1",
+                  "Persistance jour précédent (h-24)": "pred_h24"}
 
 def main():
     require(FEATURES_PARQUET, "01_eda_preparation.py")
@@ -47,29 +59,49 @@ def main():
     print(split_info)
 
     # ---------------- baselines ----------------
-    profile = (train.groupBy("dayofweek", "hour", "is_holiday")
-               .agg(F.avg(LABEL).alias("pred_profil")))
-    base = test.join(profile, ["dayofweek", "hour", "is_holiday"], "left") \
-        .withColumn("pred_profil", F.coalesce("pred_profil", F.lit(train.agg(F.avg(LABEL)).first()[0]))) \
-        .withColumn("pred_h168", F.col("lag_168h").cast("double")) \
-        .withColumn("pred_h1", F.col("lag_1h").cast("double"))
-    baselines = {"Profil moyen (jour, heure, férié)": metrics(base, "pred_profil"),
-                 "Persistance semaine précédente (h-168)": metrics(base, "pred_h168"),
-                 "Persistance heure précédente (h-1)": metrics(base, "pred_h1")}
+    # Test: profile learned on the full train. Validation (used by the promotion
+    # gate): profile learned on the fit part only, evaluated on the validation part.
+    base = with_baselines(train, test, BASELINE_COLS)
+    baselines = baseline_metrics(base, BASELINE_NAMES)
+    fit_part = train.filter(F.col("ts") < VALID_START)
+    val_part = train.filter(F.col("ts") >= VALID_START)
+    baselines_val = baseline_metrics(with_baselines(fit_part, val_part, BASELINE_COLS), BASELINE_NAMES)
     for k, v in baselines.items():
         print(f"  [base] {k}: {v}")
 
     num_A = FEATURES_A
     num_B = FEATURES_B
-    resA, finA, bestA, fitA = run_scenario("A (calendrier + météo)", num_A, train, test)
-    resB, finB, bestB, fitB = run_scenario("B (+ historique récent)", num_B, train, test)
-
-    # Best model of each scenario (reused by streaming and congestion)
-    fitA[bestA][0].write().overwrite().save(os.path.join(MODEL_DIR, "pred_A"))
-    fitB[bestB][0].write().overwrite().save(os.path.join(MODEL_DIR, "pred_B"))
+    rA = tune_select_fit("A (calendrier + météo)", num_A, train, test)
+    rB = tune_select_fit("B (+ historique récent)", num_B, train, test)
+    resA, finA, bestA, fitA = rA.search, rA.final, rA.best, rA.fitted
+    resB, finB, bestB, fitB = rB.search, rB.final, rB.best, rB.fitted
 
     impA = feature_importance(*fitA[bestA])
     impB = feature_importance(*fitB[bestB])
+
+    # 90 % split-conformal intervals for scenario B (calibrated on validation residuals per hour)
+    hw_B = conformal_halfwidths(rB.val_predictions)
+    cov_B = interval_coverage(with_intervals(rB.best_test_predictions, hw_B))
+    print(f"  [intervalles B] cible 90 % -> couverture test {cov_B}")
+
+    # Residual analysis on the test year
+    residus = {"A": residual_report(rA.best_test_predictions, "prediction"),
+               "B": residual_report(rB.best_test_predictions, "prediction")}
+
+    # ---------------- model cards + promotion gate ----------------
+    split = {"train_end": TRAIN_END, "valid_start": VALID_START, **split_info}
+    spark_version = spark.version
+    promotion = {}
+    for name, r, num, imp, extra in (("pred_A", rA, num_A, impA, {}),
+                                     ("pred_B", rB, num_B, impB, {"intervalles": {**hw_B, **cov_B}})):
+        card = build_card(
+            name, "regression (volume, heure t)", num + ["weather_main"], r.final[r.best]["params"],
+            {"famille": r.best, "validation": r.final[r.best]["validation"], "test": r.final[r.best]["test"],
+             "importance": imp, **extra},
+            RAW_CSV, split, spark_version,
+            notes=["météo observée à l'heure t utilisée comme variable (oracle, voir docs/PROJECT_AUDIT.md L2)"])
+        save_candidate(name, r.best_model, card)
+        promotion[name] = promote_if_better(name, card, baselines_val)
 
     predA = fitA[bestA][1].select("ts", F.col("prediction").alias("pred_A"))
     predB = fitB[bestB][1].select("ts", F.col("prediction").alias("pred_B"))
@@ -85,11 +117,15 @@ def main():
         F.avg(F.abs(F.col("pred_profil") - F.col(LABEL))).alias("mae_profil")).orderBy("hour").toPandas())
 
     save_json({"decoupage": split_info, "bases_naives": baselines,
+               "bases_naives_validation": baselines_val,
                "critere_selection": "RMSE de validation (avr.-sept. 2017) ; le test n'est pas utilisé pour choisir",
                "scenario_A": {"variables": num_A + ["weather_main"], "recherche": resA, "final": finA,
                               "meilleur": bestA, "importance": impA},
                "scenario_B": {"variables": num_B + ["weather_main"], "recherche": resB, "final": finB,
-                              "meilleur": bestB, "importance": impB},
+                              "meilleur": bestB, "importance": impB,
+                              "intervalles_90": {**hw_B, **cov_B}},
+               "residus_test": residus,
+               "promotion": promotion,
                "mae_par_heure": by_hour.round(1).to_dict(orient="records")}, "prediction_metrics.json")
 
     # ---------------- Figures ----------------

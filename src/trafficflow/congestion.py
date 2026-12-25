@@ -75,6 +75,15 @@ def class_metrics(df: DataFrame, label: str = "level", pred: str = "pred_level")
                                 for i in range(n_levels)}
     out["precision_par_niveau"] = {LEVEL_NAMES[i]: round(float(cm.loc[i, i] / max(cm[i].sum(), 1)), 4)
                                    for i in range(n_levels)}
+    # Per-level F1 and macro-F1: with imbalanced levels, the weighted "f1" above is
+    # dominated by the large "Fluide" class; macro-F1 weighs every level equally.
+    f1 = {}
+    for i in range(n_levels):
+        p, r = out["precision_par_niveau"][LEVEL_NAMES[i]], out["recall_par_niveau"][LEVEL_NAMES[i]]
+        f1[LEVEL_NAMES[i]] = round(2 * p * r / (p + r), 4) if p + r else 0.0
+    out["f1_par_niveau"] = f1
+    out["f1_macro"] = round(sum(f1.values()) / n_levels, 4)
+    out["support_par_niveau"] = {LEVEL_NAMES[i]: int(cm.loc[i].sum()) for i in range(n_levels)}
     # "serious" error: off by more than one level (e.g. Fluide predicted for Congestionné)
     tot = cm.values.sum()
     out["erreurs_plus_d_un_niveau_pct"] = round(float(

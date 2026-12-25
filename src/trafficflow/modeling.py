@@ -2,7 +2,8 @@
 import itertools
 import logging
 import time
-from typing import Dict, Iterator, List, Tuple
+from dataclasses import dataclass
+from typing import Callable, Dict, Iterator, List, Tuple
 
 from pyspark.ml import Pipeline, PipelineModel
 from pyspark.ml.evaluation import RegressionEvaluator
@@ -30,14 +31,17 @@ def regression_metrics(pred_df: DataFrame, col: str = "prediction", label: str =
     return out
 
 
-def encoding_stages(num_cols: List[str], features_col: str = "features") -> list:
-    return [StringIndexer(inputCol="weather_main", outputCol="weather_idx", handleInvalid="keep"),
+def encoding_stages(num_cols: List[str], features_col: str = "features", cat_col: str = "weather_main") -> list:
+    """Index + one-hot the weather category (unseen categories kept), then assemble.
+    Output column names stay weather_idx / weather_ohe whatever `cat_col` is, so
+    feature_importance groups them the same way."""
+    return [StringIndexer(inputCol=cat_col, outputCol="weather_idx", handleInvalid="keep"),
             OneHotEncoder(inputCols=["weather_idx"], outputCols=["weather_ohe"], handleInvalid="keep"),
             VectorAssembler(inputCols=num_cols + ["weather_ohe"], outputCol=features_col, handleInvalid="keep")]
 
 
-def build_pipeline(num_cols: List[str], estimator, scale: bool = False) -> Pipeline:
-    stages = encoding_stages(num_cols, "features_raw" if scale else "features")
+def build_pipeline(num_cols: List[str], estimator, scale: bool = False, cat_col: str = "weather_main") -> Pipeline:
+    stages = encoding_stages(num_cols, "features_raw" if scale else "features", cat_col)
     if scale:
         stages.append(StandardScaler(inputCol="features_raw", outputCol="features", withMean=True))
     stages.append(estimator)
@@ -60,30 +64,50 @@ def make_estimator(name: str, params: dict):
     return ESTIMATORS[name](**common, **params)
 
 
-def run_scenario(tag: str, num_cols: List[str], train: DataFrame, test: DataFrame):
-    """Tune on validation (last 6 months of train), refit each family's best setting
-    on the full train, evaluate once on test, and select the final model on
-    VALIDATION RMSE (docs/PROJECT_AUDIT.md, L1).
+@dataclass
+class ScenarioResult:
+    search: List[dict]                 # every candidate with its validation metrics
+    final: Dict[str, dict]             # best setting per family: params, validation, test metrics
+    best: str                          # family selected on validation RMSE
+    fitted: Dict[str, Tuple[PipelineModel, DataFrame]]  # family -> (model fit on full train, test preds)
+    val_predictions: DataFrame         # validation predictions of the selected setting (fit on fit part)
 
-    Returns (search_results, final_per_family, best_family, {family: (model, test_predictions)})."""
+    @property
+    def best_model(self) -> PipelineModel:
+        return self.fitted[self.best][0]
+
+    @property
+    def best_test_predictions(self) -> DataFrame:
+        return self.fitted[self.best][1]
+
+
+def tune_select_fit(tag: str, num_cols: List[str], train: DataFrame, test: DataFrame,
+                    cat_col: str = "weather_main",
+                    candidates_fn: Callable[[], Iterator[Tuple[str, dict, bool]]] = candidates,
+                    valid_start: str = VALID_START) -> ScenarioResult:
+    """Tune on validation (train rows from `valid_start`), refit each family's best
+    setting on the full train, evaluate once on test, and select the final model on
+    VALIDATION RMSE (docs/PROJECT_AUDIT.md, L1)."""
     log.info("\n=== Scénario %s : %d variables numériques ===", tag, len(num_cols))
-    fit_part = train.filter(F.col("ts") < VALID_START).cache()
-    val_part = train.filter(F.col("ts") >= VALID_START).cache()
-    results, val_runs = [], []
-    for name, params, scale in candidates():
+    fit_part = train.filter(F.col("ts") < valid_start).cache()
+    val_part = train.filter(F.col("ts") >= valid_start).cache()
+    results, val_runs, val_preds = [], [], {}
+    for i, (name, params, scale) in enumerate(candidates_fn()):
         t0 = time.time()
-        model = build_pipeline(num_cols, make_estimator(name, params), scale).fit(fit_part)
-        m = regression_metrics(model.transform(val_part))
+        model = build_pipeline(num_cols, make_estimator(name, params), scale, cat_col).fit(fit_part)
+        pred = model.transform(val_part)
+        m = regression_metrics(pred)
         dt = round(time.time() - t0, 1)
         log.info("  [validation] %s %s -> RMSE %s  (%ss)", name, params, m["rmse"], dt)
         results.append({"modele": name, "params": params, "validation": m, "duree_s": dt})
-        val_runs.append((name, params, m, scale))
+        val_runs.append((name, params, m, (scale, i)))
+        val_preds[i] = pred
     best_fam = best_per_family(val_runs, "rmse")
 
     final, fitted = {}, {}
-    for name, (params, val_m, scale) in best_fam.items():
+    for name, (params, val_m, (scale, _)) in best_fam.items():
         t0 = time.time()
-        model = build_pipeline(num_cols, make_estimator(name, params), scale).fit(train)
+        model = build_pipeline(num_cols, make_estimator(name, params), scale, cat_col).fit(train)
         pred = model.transform(test).cache()
         final[name] = {"params": params, "validation": val_m, "test": regression_metrics(pred),
                        "duree_entrainement_s": round(time.time() - t0, 1)}
@@ -91,9 +115,17 @@ def run_scenario(tag: str, num_cols: List[str], train: DataFrame, test: DataFram
         log.info("  [test] %s: %s", name, final[name]["test"])
     best = select_overall(best_fam, "rmse")
     log.info("  -> meilleur modèle scénario %s (critère : RMSE de validation) : %s", tag, best)
+    best_val_pred = val_preds[best_fam[best][2][1]].cache()
+    best_val_pred.count()  # materialise before the fit/validation caches are released
     fit_part.unpersist()
     val_part.unpersist()
-    return results, final, best, fitted
+    return ScenarioResult(results, final, best, fitted, best_val_pred)
+
+
+def run_scenario(tag: str, num_cols: List[str], train: DataFrame, test: DataFrame):
+    """Backward-compatible tuple form of tune_select_fit: (search, final, best, fitted)."""
+    r = tune_select_fit(tag, num_cols, train, test)
+    return r.search, r.final, r.best, r.fitted
 
 
 def feature_names(df: DataFrame, features_col: str = "features") -> List[str]:
