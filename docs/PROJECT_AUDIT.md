@@ -1,0 +1,213 @@
+# TrafficFlow-AI-PySpark: Repository Audit
+
+*Audit date: 2026-12-25. Scope: every file in the repository: `src/*.py`, `Traffic_Project.ipynb`,
+README, requirements, run scripts, `outputs/metrics/*.json`, `models/`, `data/`, `stream/`, `rapport/`.*
+
+Every finding below cites the file and line it comes from, or the metric file that shows it. I checked the
+data-quality claims against the raw CSV (`data/Metro_Interstate_Traffic_Volume.csv`).
+
+---
+
+## 0. Execution environment at audit time
+
+| Check | Result | Consequence |
+|---|---|---|
+| Python | 3.13 default, 3.12 available | `requirements.txt` pins `pyspark==4.0.1`; README recommends 3.10–3.12 |
+| Java | **not installed**: `JAVA_HOME=C:\Program Files\Java\jdk-17` points to a missing folder | Spark cannot start on this machine |
+| pyspark | not installed in any interpreter | — |
+| Docker | CLI 29.6 installed, **daemon not running** | No containerised Spark either |
+| Node | 20.20 / npm 10.8 | Frontend tooling available |
+| Git | the folder is **not a git repository** | There is no change history and nothing to roll back to |
+
+**Consequence:** none of the existing metrics could be reproduced during this audit. They were produced
+on another machine. The Spark tests added in Phase 1 skip cleanly until Java 17/21 and pyspark are
+installed (see §6).
+
+---
+
+## 1. Existing architecture
+
+```
+data/Metro_Interstate_Traffic_Volume.csv  (48,204 raw rows)
+        │
+        ▼
+src/01_eda_preparation.py ── common.clean / add_calendar_features / add_lag_features
+        │   → data/traffic_clean.parquet, data/traffic_features.parquet, eda_* figures, eda_stats.json
+        ▼
+src/02_prediction.py ── LR / RF / GBT, scenario A (calendar+weather) and B (+lags), naive baselines
+        │   → models/pred_A, models/pred_B, data/test_predictions.parquet, prediction_metrics.json
+        ▼
+src/03_congestion.py ── quantile levels (P50/P75/P90), KMeans check, RF classifier, z-score anomalies
+        │   → models/congestion_clf, data/profil_habituel.parquet, congestion_{metrics,config}.json
+        ▼
+src/04_stream_simulator.py ── writes one CSV per replayed day to stream/input/
+src/05_streaming.py ── Structured Streaming, file source:
+        Q1 foreachBatch: clean → lags from 170 h in-memory history → model B (A fallback)
+                          → level (thresholds) + RF level → z-score alerts → Parquet
+        Q2 sliding windows 3 h / 1 h, 6 h watermark → Parquet
+        → streaming_metrics.json, stream_* figures
+```
+
+Everything is file-based: Parquet, JSON and PNG. There is no database, API, UI or experiment tracking.
+`Traffic_Project.ipynb` (83 cells, no saved outputs) is a self-contained **copy** of the same pipeline
+in English. It re-defines `clean`, the feature functions and the training loop instead of importing `src/`.
+`rapport/` contains only `build_report.js`, which generates a .docx from the metrics. The report itself is not committed.
+
+### Recorded results (`outputs/metrics/`, not reproduced in this audit)
+
+| Item | Value |
+|---|---|
+| Raw rows / distinct hours / coverage | 48,204 / 40,575 / 77.2 % of expected hours |
+| Largest gap | 2014-08-08 → 2015-06-11 (7,387 h) |
+| Train / test (rows with all lags) | 24,738 (Oct 2012–Sep 2017) / 8,629 (Oct 2017–Sep 2018) |
+| Best naive baseline (day×hour×holiday profile) | RMSE 435, MAE 259, R² 0.951 |
+| Scenario A best (GBT, see §3.1) | RMSE 399, MAE 246, R² 0.959 |
+| Scenario B best (RF) | RMSE 235, MAE 152, R² 0.986 |
+| Congestion RF classifier (test) | accuracy 0.905, macro recall: Dense 0.78, Congestionné 0.90 |
+| Anomalies (test year, \|z\| ≥ 2.5) | 153 drops, 53 spikes |
+| Streaming (60 days replay) | MAE 156, level accuracy 0.91, **mean batch latency 41 s** |
+
+---
+
+## 2. Strengths (keep these)
+
+1. **Chronological split** (`common.py:33-35`): train before Oct 2017, test the last year, validation
+   is the last 6 months of train. There is no random split.
+2. **Gap-aware lags** (`common.py:197-215`): lags come from a self-join on `ts + INTERVAL h HOURS`, not
+   from `F.lag()`. Across the 2,588 gaps in the series, a lag is therefore never silently shifted. This is correct and uncommon.
+3. **Honest baselines**: the day×hour profile and h-1/h-168 persistence. The report shows scenario A
+   beats the profile only modestly (399 vs 435 RMSE).
+4. **Explicit schema** for CSV reads (`common.py:74-84`) instead of inference.
+5. **Documented cleaning decisions** (`common.py:122-134`): dedup by severity, 0 K temperatures, the
+   9,831 mm rain outlier, holiday propagation. These checks hold against the raw CSV: the 5,445 duplicated
+   hours always carry the **same** `traffic_volume`, and holiday labels appear only at midnight.
+6. **Class weighting** for the imbalanced congestion levels (`03_congestion.py:146-150`).
+7. **Atomic file writes** in the simulator (`.tmp` + `os.replace`, `04_stream_simulator.py:48-50`).
+8. **Full PipelineModel persistence**, so streaming reuses the same encoding stages.
+9. Clear error messages when a previous step has not run (`common.require`).
+
+---
+
+## 3. Problems found
+
+Severity: **H** = results or correctness are wrong; **M** = reliability or maintainability risk; **L** = minor.
+
+### 3.1 Data leakage / validation
+
+| # | Sev | Finding | Evidence |
+|---|---|---|---|
+| L1 | **H** | **Final model chosen on the test set.** Hyper-parameters are tuned on validation, but the winning *family* is picked by `min(final, key=test rmse)`. That makes the reported test score optimistically biased. In scenario A this changed the outcome: validation prefers RandomForest (326.2 vs 331.4), but GBT was saved because it was 5 RMSE better on test (399 vs 404). The notebook has the same bug. | `02_prediction.py:97` (before fix); notebook cell `run_scenario`; `prediction_metrics.json` `recherche` vs `final` |
+| L2 | M | **Weather is an oracle.** Scenarios A and B and the classifier use the *observed* weather of the target hour. In real forecasting you would only have a weather forecast. The effect is probably small, because weather importance is low, but the report should state it. | `common.NUM_BASE`, `02_prediction.py` docstring "si la météo est prévue" |
+| L3 | L | Monthly temperature means used for imputation are computed on the full dataset, test year included. Measured impact: 10 rows, all in 2014 (train), with means differing by ≤ 1.06 K. Negligible, but the pattern should not be copied into streaming or serving. | `common.py:148-152` |
+| L4 | M | **"h+1 prediction" is really "hour *t* given data up to *t-1*"** with the oracle weather of *t*. Only horizon 1 exists. Multi-horizon (3/6/24 h) needs a direct or recursive strategy with horizon-specific lags (`lag_h`, `lag_24h` only valid for h ≤ 24). | `common.LAGS`, `02_prediction.py` |
+| L5 | L | `dropna(subset=LAG_COLS)` removes 7,208 rows from both scenarios so that A and B are compared on the same hours. This is fair, but scenario A is never evaluated on the hours where it would actually be used: streaming falls back to A exactly when lags are missing. | `02_prediction.py:127-132`, `05_streaming.py:105-107` |
+
+### 3.2 Model evaluation
+
+| # | Sev | Finding |
+|---|---|---|
+| E1 | M | Single test year and a single 6-month validation window. There is no rolling-origin backtest, no per-season or per-period breakdown, and no residual analysis beyond MAE per hour. |
+| E2 | M | No seasonal-naive baseline at **h-24**. h-1 and h-168 persistence exist; h-24 is the natural daily baseline. |
+| E3 | L | `metrics()` reports MAPE only for volume > 500, which is well-motivated. The RF classifier reports `weightedRecall` as "recall" and gives no **macro** F1; with imbalanced classes, macro-F1 should be the headline number. |
+| E4 | M | **Congestion labels come from volume quantiles.** Volume is not congestion: under true congestion, flow *drops*, as the z-score docstring itself notes. "Congestionné" means "top 10 % of hourly volume". The KMeans check agrees with the quantiles only **48 %** of the time (`concordance_avec_quantiles: 0.48`). That contradicts the notebook's claim that KMeans "confirms" the levels. |
+| E5 | L | The streaming `CONGESTION` alert is `level == 3`, i.e. volume ≥ P90. It fires on almost every weekday rush hour (178 of 201 alerts), which makes it noise rather than an alert. |
+| E6 | L | Anomaly z-score uses `greatest(sigma, 1)`, a single profile mean/std per (dow, hour, holiday) cell over 5 years, and no trend adjustment. There are no labelled incidents, so precision and recall of anomalies are unknown. |
+| E7 | M | No run metadata: no dataset hash, code version, Spark version or timestamp is saved with the models. Every run overwrites `models/pred_*`, so there is no versioning or rollback. |
+
+### 3.3 Spark operations / performance
+
+| # | Sev | Finding |
+|---|---|---|
+| S1 | M | `add_lag_features` performs **5 self-joins** (3 lags + 2 helper lags). This is acceptable in batch at 40k rows, but it is repeated on every micro-batch in streaming over history + new rows. |
+| S2 | **H** | **Streaming latency: 41 s per micro-batch** for 24 rows (`streaming_metrics.json`). Causes in `process()`: 4 `localCheckpoint()` calls, `isEmpty()` twice, 3 model transforms, 2 driver `collect()`/`first()` actions, the history re-union, and a `max(ts)` action. Fine for a demo; unusable for anything close to real time. |
+| S3 | L | `01_eda_preparation.py:81` runs one `count()` job per correlation column just to test non-emptiness. `Window.orderBy("ts")` without a partition (`:58`) pulls everything into one partition. This is harmless at this size, but Spark warns. |
+| S4 | L | Full `toPandas()` of every row for histograms and the streaming evaluation (`01:88`, `03:127`, `05:180`). OK at 40k rows; does not scale. |
+
+### 3.4 Streaming reliability
+
+| # | Sev | Finding | Evidence |
+|---|---|---|---|
+| R1 | **H** | **No restart/recovery.** Checkpoints and outputs are deleted at every start (`shutil.rmtree`). The 170-hour history and `state["batches"]` live in driver memory, so a crash loses them. A restart re-reads everything from scratch. | `05_streaming.py:65-66, 81-85` |
+| R2 | **H** | **Q2 window averages were biased by duplicate rows.** Q2 aggregates the raw stream, and the raw data has 5,445 hours with 2+ rows, one per weather condition. Those hours were counted 2–3× in `volume_moyen_3h` and `n_releves`. **Fixed in Phase 1** (see §5). | `05_streaming.py:152-158` |
+| R3 | M | Q1 dedups only *within* a micro-batch. A duplicate hour arriving in a later file is processed twice and appended twice. | `common.clean` applied to `batch_df` |
+| R4 | M | `clean()` on a micro-batch computes the temperature imputation mean and the holiday propagation **from that batch only**. This works only because the simulator emits files aligned on midnight; `--hours-per-file` values that don't divide 24 break holiday propagation. | `05_streaming.py:96`, `04_stream_simulator.py:44` |
+| R5 | M | Q1 and Q2 read the source independently (two file scans), and `foreachBatch` output is append-only Parquet with no idempotency key. A replayed batch after failure would duplicate rows. |
+| R6 | L | The `--no-simulator` path waits only on `q1`, while Q2 can fail silently. There is no `StreamingQueryListener` and no metrics beyond the per-batch print. |
+| R7 | L | Timestamps are local Minneapolis time, parsed as UTC (`spark.sql.session.timeZone=UTC`). DST transitions create a missing hour in March and a merged duplicate hour in November. This is consistent across the code but undocumented. |
+
+### 3.5 Architecture / maintainability
+
+| # | Sev | Finding |
+|---|---|---|
+| A1 | M | Scripts are named `01_…py`, so they cannot be imported normally. `05_streaming.py` uses `importlib.import_module("04_stream_simulator")`. Business logic (training loops, metrics, level thresholds, z-score) lives inside `main()` functions, so it is untestable and cannot be reused by an API. |
+| A2 | M | `level_expr` is **duplicated** in `03_congestion.py` and `05_streaming.py`. The notebook duplicates all of `common.py`. |
+| A3 | M | Library functions call `sys.exit()` (`common.py:61, 113, 227`), which kills any host process such as an API server. They should raise exceptions. |
+| A4 | L | Importing `common` has side effects: it creates directories and reconfigures stdout. |
+| A5 | L | Mixed French/English identifiers and output keys (`meilleur`, `seuils_quantiles`, `CHUTE_ANORMALE`). The JSON keys are a de-facto API that `rapport/build_report.js` depends on. |
+| A6 | L | `feature_importance` maps names to importances **by position** (`02_prediction.py:107-109`). The mapping is correct today: the one-hot slots follow `StringIndexer.labels` order, and the list is truncated to the vector length. But it depends silently on the `VectorAssembler` input order. Phase 2 should read the names from the assembled column's ML attribute metadata instead. |
+
+### 3.6 Dependencies, security, repo hygiene
+
+| # | Sev | Finding |
+|---|---|---|
+| D1 | M | `requirements.txt` has lower bounds only (`pandas>=2.0`, `numpy>=1.24`, …), so installs are not reproducible. There is no dev requirements file and no lock file. |
+| D2 | M | **Third-party Windows binaries** (`hadoop/bin/winutils.exe`, `hadoop.dll`) are committed. `setup_windows.ps1` downloads them from a personal GitHub repository over raw.githubusercontent with **no checksum verification**: a supply-chain risk. They belong outside version control, with a pinned SHA-256. |
+| D3 | M | **~1,700 generated files are committed**: `stream/checkpoints` (1,068), `stream/output` (596), `stream/input` (60), plus `src/__pycache__`. They are regenerated, and actually wiped, by every streaming run. |
+| D4 | L | Derived Parquet files in `data/` (~4 MB) and 12 MB of models are committed. The models are worth keeping as reference artifacts until a registry exists (MLflow/DVC, Phases 3/7). |
+| D5 | L | No `.gitignore`, no tests, no linter configuration, no CI. |
+| D6 | — | No secrets, credentials, network services or user inputs exist yet, so there is no injection surface today. That changes in Phases 4–8: API input validation, DB credentials, LLM keys, tool permissions. |
+
+---
+
+## 4. Proposed solutions and priorities
+
+| Priority | Item | Phase |
+|---|---|---|
+| P0 | Fix test-set model selection (L1); dedup in Q2 (R2); `.gitignore`; test + lint scaffolding | **1 (done)** |
+| P0 | Install Java 17 + pyspark (or start Docker) and **re-run 01→03** so the metrics match the fixed code | 1 (blocked on environment) |
+| P1 | Move logic out of the numbered scripts into an importable package (`trafficflow/`: `io`, `cleaning`, `features`, `congestion`, `anomaly`, `training`, `evaluation`). Keep `src/0X_*.py` as thin CLI wrappers so `run_all.*` and the report keep working. Replace `sys.exit` with exceptions (A1–A4) | 2 |
+| P1 | Add an h-24 baseline, macro-F1, residual analysis, a per-period breakdown and a rolling-origin backtest. Add direct multi-horizon models (h = 1, 3, 6, 24) with horizon-valid lags only (E1–E3, L4). Document the weather oracle (L2) | 3 |
+| P1 | Rename the congestion levels in the UI and docs to "relative traffic intensity". Drop or rework the P90 `CONGESTION` alert (E4, E5) | 3 / 5 |
+| P1 | Persist the streaming state: keep checkpoints across restarts, cross-batch dedup with watermark, an idempotent sink (upsert to PostgreSQL keyed by `ts`), history read from the DB instead of driver memory (R1, R3, R5) | 6 |
+| P2 | Model registry, run metadata, promotion thresholds (E7) | 3 / 7 |
+| P2 | FastAPI + PostgreSQL reading **precomputed** outputs. No SparkSession per request; models served by a dedicated scorer | 4 |
+| P2 | Pin dependency ranges; verify winutils checksums; delete `stream/` and `__pycache__` after confirmation (D1–D3) | 1 / 9 |
+
+### Constraints to keep in mind for later phases
+
+* The dataset ends in **September 2018**. No phase may present replayed data as live. The "current"
+  traffic shown in the UI is the latest replayed observation, labelled as replay.
+* "Prediction for the next hour" means the model B forecast for the hour after the last replayed
+  observation, using observed (oracle) weather. That limitation has to be shown in the UI.
+* A forecast horizon may appear in the API or UI only after Phase 3 has trained and evaluated it.
+
+---
+
+## 5. Phase 1: changes made
+
+| Change | Files | Verified by |
+|---|---|---|
+| Model family chosen by **validation** RMSE; the test year is used only for reporting. Selection extracted to a pure, tested module. Validation metrics are now saved next to test metrics, and `critere_selection` is recorded in `prediction_metrics.json` | `src/model_selection.py` (new), `src/02_prediction.py`, `Traffic_Project.ipynb` (`run_scenario`) | `tests/test_model_selection.py` (passes). Spark run **not** executed |
+| Q2 sliding windows: null filter + `dropDuplicates(["ts"])` under the existing 6 h watermark, before aggregation (bounded state) | `src/05_streaming.py` | Static review only (Java unavailable). The dedup is safe: duplicate rows never disagree on volume (checked on raw CSV) |
+| File handle closed when reading `congestion_config.json` | `src/05_streaming.py` | — |
+| `.gitignore` (venvs, caches, `stream/`, derived Parquet, `hadoop/`, `.env`) | `.gitignore` | — |
+| `pyproject.toml` (pytest + ruff config), `requirements-dev.txt` | new | `ruff`, `pytest` run |
+| Spark unit tests pinning cleaning and feature behaviour (dedup severity, 0 K imputation, rain outlier, holiday propagation, gap-aware lags, calendar flags). They skip when no JVM is available | `tests/conftest.py`, `tests/test_preprocessing.py` | **Skipped here** (no Java / pyspark) |
+
+### Not changed on purpose
+
+* **`outputs/metrics/*.json` and `models/` are stale with respect to the fixed code.** After re-running
+  `02_prediction.py`, scenario A should select RandomForest instead of GBT (based on the recorded validation
+  scores), with a test RMSE of about 404 instead of 399. I have not edited these numbers by hand.
+* The 15 ruff findings in the legacy scripts (long lines, 2 unused imports, 1 dead variable) are
+  cosmetic. `ruff --fix` would reorder `matplotlib.use("Agg")` after the pyplot import in `viz.py`
+  and break headless plotting, so the cleanup is left to the Phase 2 refactor.
+* Generated files under `stream/` and `src/__pycache__` are ignored but **not deleted**: there is no git history to recover them from, and deletion awaits confirmation.
+
+### Test status at the end of Phase 1
+
+```
+pytest: 4 passed, 5 skipped (Spark tests: pyspark/Java not available)
+ruff:   15 findings in legacy src/ (cosmetic, listed above); 0 in new code
+py_compile src/*.py: OK
+```

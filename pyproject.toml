@@ -1,0 +1,27 @@
+[project]
+name = "trafficflow-ai"
+version = "0.1.0"
+description = "Urban traffic volume prediction and congestion detection with PySpark"
+requires-python = ">=3.10,<3.13"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = [
+    "spark: needs a local JVM (Java 17/21) and pyspark; skipped otherwise",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = ["Traffic_Project.ipynb", "stream", "hadoop"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+# The legacy analysis scripts use compact one-line statements ("a; b") and
+# French docstrings; these rules are relaxed rather than reformatting them blindly.
+ignore = ["E702", "E731", "B905", "UP006", "UP035"]
+
+[tool.ruff.lint.per-file-ignores]
+# numbered scripts import local modules after sys.path-dependent setup
+"src/0*.py" = ["E402", "I001"]
