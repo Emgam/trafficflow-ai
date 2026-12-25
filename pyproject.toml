@@ -36,4 +36,8 @@ select = ["E", "F", "W", "I", "B", "UP"]
 ignore = ["E702", "E731", "B905", "UP006", "UP035"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["trafficflow"]
+known-first-party = ["trafficflow", "app"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI dependency markers are meant to be called in parameter defaults
+extend-immutable-calls = ["fastapi.Depends", "fastapi.Query", "fastapi.params.Depends", "fastapi.params.Query"]

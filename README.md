@@ -46,6 +46,30 @@ docker run --rm -v "$PWD:/app" trafficflow-spark-dev pytest -q
 docker run --rm -v "$PWD:/app" trafficflow-spark-dev python src/01_eda_preparation.py
 ```
 
+Phase 4 (API et base de données) : API FastAPI (`backend/`) au-dessus de PostgreSQL. Spark reste hors du
+chemin des requêtes : le pipeline écrit Parquet/JSON, `07_batch_scoring.py` applique les modèles de
+production à l'année de test, et un chargeur idempotent (pandas, sans Spark) publie le tout en base.
+Chaque réponse a la forme `{data, meta}` et chaque ligne porte sa provenance (`historical`,
+`test_backtest`, `stream_replay`, `kafka`, `online`). Les choix sont expliqués dans
+[`docs/DECISIONS.md`](docs/DECISIONS.md).
+
+```bash
+cp .env.example .env                       # puis choisir un mot de passe
+docker run -d --name trafficflow-postgres-dev --env-file .env -p 127.0.0.1:5433:5432 \
+  -v trafficflow_pgdata_dev:/var/lib/postgresql/data postgres:16-alpine
+cd backend
+pip install -r requirements-dev.txt
+set -a && . ../.env && set +a              # PowerShell : définir DATABASE_URL à la main
+alembic upgrade head                       # schéma
+python -m app.etl.load_outputs             # données + résultats + fiches modèles (rejouable)
+uvicorn app.main:app --port 8000           # documentation interactive : http://127.0.0.1:8000/docs
+pytest                                     # + TEST_POSTGRES_URL=<base jetable> pour les tests PostgreSQL
+```
+
+`POST /api/v1/predictions/predict` a besoin de Java 17/21 et de pyspark dans l'environnement de l'API
+(première requête ≈ 1 min, le temps de démarrer Spark ; ensuite quelques secondes). Sans Java, ce seul
+point d'accès répond 503 ; mettre `ENABLE_MODEL_SERVING=false` pour ne pas essayer.
+
 ## Contenu
 
 | Fichier | Rôle |
@@ -58,6 +82,7 @@ docker run --rm -v "$PWD:/app" trafficflow-spark-dev python src/01_eda_preparati
 | `src/02_prediction.py` | Régression Spark ML (linéaire, Random Forest, GBT), 2 scénarios, bases naïves -> `models/pred_A`, `models/pred_B` |
 | `src/03_congestion.py` | Niveaux de congestion (quantiles + KMeans), classifieur RF, détection d'anomalies (z-score) |
 | `src/06_forecast_horizons.py` | Prévision directe à h = 1, 3, 6, 24 h (information disponible à t-h uniquement), bases naïves par horizon, intervalles à 90 %, promotion -> `models/forecast_h*` |
+| `src/07_batch_scoring.py` | Applique les modèles **de production** à l'année de test -> `data/results/` (prévisions par horizon avec intervalles, niveaux d'intensité, anomalies), chargés ensuite en base par l'API |
 | `src/04_stream_simulator.py` | Simulateur de capteurs : rejoue l'année de test fichier par fichier |
 | `src/05_streaming.py` | Spark Structured Streaming : surveillance en continu (foreachBatch) + fenêtres glissantes avec watermark |
 | `run_all.sh` / `run_all.ps1` | Exécutent toutes les étapes dans l'ordre (Linux-macOS / Windows) |

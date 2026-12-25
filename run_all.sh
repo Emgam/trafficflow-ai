@@ -10,4 +10,5 @@ $PY src/01_eda_preparation.py
 $PY src/02_prediction.py
 $PY src/03_congestion.py
 $PY src/06_forecast_horizons.py
+$PY src/07_batch_scoring.py
 $PY src/05_streaming.py --days "$DAYS" --interval 1

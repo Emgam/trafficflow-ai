@@ -310,3 +310,49 @@ way. A test covers the case.
 * Host (no Java): 23 passed, 19 skipped. `horizons.py` now imports pyspark lazily, so its column definitions
   load without Spark (the API needs them).
 * `ruff check src tests backend`: clean.
+
+## 8. Phase 4: FastAPI and PostgreSQL
+
+Design decisions D7–D9 are in [DECISIONS.md](DECISIONS.md).
+
+| Area | What exists |
+|---|---|
+| Schema | 8 tables (observations, aggregates, predictions, congestion classifications, anomalies, model metadata, model evaluations, system events), created by an Alembic migration. `alembic check` reports no drift against the SQLAlchemy models |
+| Batch scoring | `src/07_batch_scoring.py` applies the **production** models to the test year and writes `data/results/*.parquet` (git-ignored, regenerated) |
+| Loader | `python -m app.etl.load_outputs` is pandas/pyarrow only. Idempotent upserts load observations, results and model cards, and record `load_completed` / `load_failed` in `system_events` |
+| API | 17 endpoints under `/api/v1` plus `/health` and `/ready` (the assistant endpoint comes in Phase 8): traffic, analytics, predictions (list, models, online predict), congestion, anomalies, monitoring (models, drift, system), and a WebSocket `/live`. Inputs are validated (date ranges, pagination ≤ 5000, horizon, enum filters). Responses use one envelope, structured JSON logs carry an `x-request-id`, and errors never expose stack traces |
+| Provenance | Every row and response carries its source. “Current” is the latest stored hour. The WebSocket pushes only rows written by a streaming job (`stream_replay` / `kafka`). Drift answers `not_computed` until Phase 7 |
+
+### Verification
+
+* **Database cross-check.** After loading, SQL recomputed from the `predictions` table reproduces the pipeline's
+  test metrics exactly. RMSE was 235.9 / 317.9 / 358.2 / 385.7 and interval coverage 0.899 / 0.879 / 0.874 /
+  0.865 for h = 1 / 3 / 6 / 24. Classifier accuracy is 0.9052 over 8,629 hours. Anomalies: 206 (153 drops,
+  53 spikes), as in `congestion_metrics.json`.
+* **Training/serving skew.** Online forecasts (Spark model server in the dev container, against PostgreSQL)
+  were requested for test-year origins at h = 1, 6 and 24. Each equals the batch backtest value for the same
+  target, to the online response's 0.1 rounding. Latency is about 61 s for the first request (JVM and model
+  load) and about 5 s afterwards.
+* **Smoke test.** All 17 read endpoints return 200 against PostgreSQL with the full dataset (40,575 hours).
+* **Tests.** Backend: 21 tests, all run with Java and PostgreSQL. 15 run on the host with SQLite. 5 need
+  `TEST_POSTGRES_URL` (they apply the Alembic migration to a disposable database, call every endpoint, and compare
+  aggregates with SQLite). 1 needs Java. Pipeline: 42 passed in the container. ruff is clean.
+
+### Bugs found by running against real infrastructure (all fixed, each with a regression test)
+
+| Bug | Why the unit tests missed it |
+|---|---|
+| Upsert of model evaluations touched the same key twice in one statement, which PostgreSQL rejects | SQLite accepts it |
+| Upsert chunks were sized from the dict keys. SQLAlchemy also binds defaulted columns (`created_at`), so 6,000 prediction rows × 11 parameters exceeded PostgreSQL's 65,535 limit | The seed data is small |
+| The model server passed PostgreSQL booleans (`is_holiday`) to a Spark `IntegerType` column | The API tests use a fake model server |
+
+### Known limitations
+
+* Online prediction needs a JVM in the API process. The production setup (Phase 9) will run the API in an image
+  with Java, or turn serving off (`ENABLE_MODEL_SERVING=false`, endpoint returns 503).
+* The holiday status of a target date beyond the dataset is unknown. It is assumed to be a non-holiday, and the
+  response says so in `notes`.
+* No authentication: the API is read-only except `POST /predict`, which only writes its own `online`
+  predictions. Authentication and rate limiting are to be decided with deployment (Phase 9).
+* `traffic_aggregates` exists in the schema but is not filled yet. Analytics aggregate on the fly, which takes
+  under 1 s on 40 k rows.

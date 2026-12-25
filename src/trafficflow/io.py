@@ -23,6 +23,11 @@ RAW_SCHEMA = StructType([
 ])
 TS_FORMAT = "yyyy-MM-dd HH:mm:ss"
 
+# Schema of cleaned observations (cleaning.CLEAN_COLUMNS), e.g. rows coming back from the database
+CLEAN_SCHEMA_DDL = ("ts timestamp, date date, traffic_volume int, temp_c double, rain_1h double, "
+                    "snow_1h double, clouds_all int, weather_main string, weather_description string, "
+                    "is_holiday int, holiday_name string")
+
 
 def with_event_time(df: DataFrame) -> DataFrame:
     """Parse date_time into the `ts` event-time column (batch and streaming)."""

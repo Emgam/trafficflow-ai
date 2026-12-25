@@ -45,3 +45,6 @@ node_modules/
 models/candidates/
 models/archive/
 models/*.tmp/
+
+# --- Batch scoring outputs (07_batch_scoring.py), regenerated from production models ---
+data/results/
