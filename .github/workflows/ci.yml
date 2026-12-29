@@ -1,0 +1,130 @@
+
+name: TrafficFlow CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+
+  # --------------------------------
+  # 1. Python / PySpark
+  # --------------------------------
+  python-tests:
+    name: Python and Spark Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
+
+      - name: Run Ruff
+        run: ruff check src tests
+
+      - name: Run Python and Spark tests
+        run: pytest -q
+
+
+  # --------------------------------
+  # 2. FastAPI / PostgreSQL
+  # --------------------------------
+  backend-tests:
+    name: Backend Integration Tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: trafficflow
+          POSTGRES_PASSWORD: trafficflow_test
+          POSTGRES_DB: trafficflow_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U trafficflow -d trafficflow_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql+psycopg://trafficflow:trafficflow_test@localhost:5432/trafficflow_test
+      TEST_POSTGRES_URL: postgresql+psycopg://trafficflow:trafficflow_test@localhost:5432/trafficflow_test
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install backend dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Apply database migrations
+        run: alembic upgrade head
+
+      - name: Run backend tests
+        run: pytest -q
+
+
+  # --------------------------------
+  # 3. React / TypeScript
+  # --------------------------------
+  frontend-tests:
+    name: Frontend Tests and Build
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Run frontend tests
+        run: npm test
+
+      - name: Build frontend
+        run: npm run build
